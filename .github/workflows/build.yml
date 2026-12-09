@@ -29,10 +29,9 @@ jobs:
         run: |
           sdl=$(pkg-config --cflags sdl2 | sed 's/-I/-isystem /g')
           for f in *.c; do
-            # jb_platform_win32.c and jb_audio_win32.c include windows.h, which
-            # this host has no copy of, and the Windows SDK headers are not C89
-            # anyway.  The windows-native job below compiles them for real.
-            case "$f" in *_win32.c) continue;; esac
+            # Windows and GBA platform sources need their target compilers and
+            # are built in the windows-native and gba jobs below.
+            case "$f" in *_win32.c|*_gba.c) continue;; esac
             gcc -std=c89 -pedantic-errors -Wall -Wextra $sdl -c "$f" -o /dev/null
           done
 

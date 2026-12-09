@@ -11,6 +11,24 @@
 
 ## Готовые сборки
 
+### Мультиплеер
+
+Классические сетевые гонки доступны в [предрелизе 1.4.1](https://github.com/Katamaran21/jumpyball-decomp/releases/tag/v1.4.1-multiplayer),
+а не в релизе с отметкой Latest. Скачайте клиент для своей платформы:
+
+| Платформа | Скачать | Что нужно для запуска |
+| --- | --- | --- |
+| Windows x64 | [ZIP](https://github.com/Katamaran21/jumpyball-decomp/releases/download/v1.4.1-multiplayer/jumpyball-multiplayer-windows-x64.zip) | Распаковать и открыть `jumpyball-windows-multiplayer.exe`. В архиве также есть сервер. |
+| Windows ARM64 | [ZIP](https://github.com/Katamaran21/jumpyball-decomp/releases/download/v1.4.1-multiplayer/jumpyball-multiplayer-windows-arm64.zip) | Распаковать и открыть `jumpyball-windows-multiplayer.exe`. |
+| Linux x64 | [tar.gz](https://github.com/Katamaran21/jumpyball-decomp/releases/download/v1.4.1-multiplayer/jumpyball-multiplayer-linux-x86_64.tar.gz) | Распаковать и запустить `./jumpyball-multiplayer`. Нужен SDL2. |
+| Linux ARM64 | [tar.gz](https://github.com/Katamaran21/jumpyball-decomp/releases/download/v1.4.1-multiplayer/jumpyball-multiplayer-linux-arm64.tar.gz) | Распаковать и запустить `./jumpyball-multiplayer`. Нужен SDL2. |
+| Android 5.0+ | [APK](https://github.com/Katamaran21/jumpyball-decomp/releases/download/v1.4.1-multiplayer/jumpyball-multiplayer-android.apk) | Установить отдельное приложение **JumpyBall Multiplayer**. |
+
+Выберите **Online** в главном меню, чтобы войти в публичную комнату по UDP.
+Игрокам не нужно устанавливать Playit или запускать сервер. См. [подключение и настройку сервера](#сетевые-гонки).
+
+### Консольные и 3D-порты
+
 [Релиз портов](https://github.com/Katamaran21/jumpyball-decomp/releases/tag/v1.3-ports)
 содержит ROM для консолей, JumpyBall 3D для Windows, Linux, Android и браузера,
 а также HTML-версию для Kindle 4. Инструкции для классической и 3D-версии
@@ -306,13 +324,25 @@ APK проверяется на наличие `libmain.so` / `libSDL2.so` дл�
 
 ## Сетевые гонки
 
-[Релиз сетевой версии](https://github.com/Katamaran21/jumpyball-decomp/releases/tag/v1.4.1-multiplayer):
-Windows x64 и ARM64, Linux x86-64 и ARM64, Android (отдельное APK).
-На Linux нужен SDL2 (`libsdl2-2.0-0` в Debian и Ubuntu).
+Публичная комната: `udp://lr-rep.tun.ply.gg:56192`. Если имя не разрешается,
+используйте `udp://147.185.221.217:56192` — это адрес той же комнаты.
+На Android выберите **Online** экранной крестовиной и кнопкой прыжка.
+На Linux SDL2 устанавливается пакетом `libsdl2-2.0-0` в Debian и Ubuntu.
+Комната доступна, пока запущены сервер и агент Playit.
 
-Выберите **Online** в главном меню для входа в публичную комнату
-`udp://lr-rep.tun.ply.gg:56192`. На Android используйте экранную крестовину
-и кнопку прыжка. Комната доступна, пока запущены сервер и агент Playit.
+На компьютере также можно указать адрес вручную:
+
+```powershell
+.\jumpyball-windows-multiplayer.exe --connect=udp://lr-rep.tun.ply.gg:56192
+```
+
+```sh
+./jumpyball-multiplayer --connect=udp://lr-rep.tun.ply.gg:56192
+```
+
+Если появляется `The server did not respond`, проверьте, что запущен клиент
+версии 1.4.1 и используется **Online** или адрес с префиксом `udp://`.
+Клиент 1.4 поддерживает только TCP и не подключается к этому UDP-туннелю.
 
 В сетевой версии остались классический экран 240×320, оригинальные трассы
 и управление. Сервер выбирает трассу и запускает общий
@@ -339,6 +369,7 @@ cmake --build build/multiplayer --parallel
 Android APK собирается командой `sh tools/build_android_multiplayer.sh` с JDK 17,
 Android SDK (`platforms;android-35`, `build-tools;35.0.0`) и NDK `28.2.13676358`.
 
+Выделенный сервер есть в архиве Windows x64 и [отдельном архиве для Linux x64](https://github.com/Katamaran21/jumpyball-decomp/releases/download/v1.4.1-multiplayer/jumpyball-server-linux-x86_64.tar.gz).
 Сервер собирается на Windows и Linux с Rust 1.88+ без SDL2:
 
 ```sh
@@ -352,10 +383,8 @@ cargo build --manifest-path rust/Cargo.toml --locked --release --no-default-feat
 
 Для Playit направьте **UDP**-туннель на `127.0.0.1:28740`. В `--bind` указывается
 локальный интерфейс, а не внешний адрес Playit (иначе Windows сообщает ошибку
-`10049`). Для входа с другого компьютера используйте **Online** или
-`.\jumpyball-windows-multiplayer.exe --connect=udp://lr-rep.tun.ply.gg:56192`.
-Linux-клиент принимает тот же аргумент `--connect`. Для TCP оставьте адрес без
-`udp://`. Аккаунтов, шифрования и защиты от подмены результатов нет: режим
+`10049`). Для прямого подключения по TCP укажите адрес без `udp://`.
+Аккаунтов, шифрования и защиты от подмены результатов нет: режим
 рассчитан на дружеские гонки, а не на рейтинговые турниры.
 
 ## Чекпоинты
