@@ -48,6 +48,7 @@ enum {
 void Menu_ScreenSet(jb_menu *m, int screen_id, int index);
 
 /* JumpyBall.exe Menu_DrawFrame 0x0001a7d0. */
+void Menu_DrawChrome(const jb_menu *menu);
 void Menu_DrawFrame(const jb_menu *m);
 
 /* JumpyBall.exe WndProc 0x0001fd2c, the g_appMode == 1 key branch. */

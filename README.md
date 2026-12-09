@@ -9,6 +9,22 @@
 ассеты (`BITMAP`, `Sounds`, `Musics`), без бинарников и декомпилированных
 исходников.
 
+## Готовые сборки
+
+[Релиз портов](https://github.com/Katamaran21/jumpyball-decomp/releases/tag/v1.3-ports)
+содержит ROM для консолей, JumpyBall 3D для Windows, Linux, Android и браузера,
+а также HTML-версию для Kindle 4. Инструкции для классической и 3D-версии
+на Rust находятся в [rust/README.md](rust/README.md).
+
+| Платформа | ROM | Запуск |
+| --- | --- | --- |
+| Game Boy Advance | [jumpyball.gba](https://github.com/Katamaran21/jumpyball-decomp/releases/download/v1.3-ports/jumpyball.gba) | mGBA, игра 240×160 |
+| Sega 32X | [jumpyball.32x](https://github.com/Katamaran21/jumpyball-decomp/releases/download/v1.3-ports/jumpyball.32x) | ares или PicoDrive, 320×240 PAL / 320×224 NTSC |
+| Nintendo DS | [Обычная](https://github.com/Katamaran21/jumpyball-decomp/releases/download/v1.3-ports/jumpyball.nds) / [3D](https://github.com/Katamaran21/jumpyball-decomp/releases/download/v1.3-ports/jumpyball-3d.nds) | melonDS |
+| Nintendo 64 | [Псевдо-3D](https://github.com/Katamaran21/jumpyball-decomp/releases/download/v1.3-ports/jumpyball-n64.z64) / [3D](https://github.com/Katamaran21/jumpyball-decomp/releases/download/v1.3-ports/jumpyball-3d-n64.z64) | Gopher64 |
+
+Ресурсы уже встроены во все ROM. Распаковывать ассеты рядом с ними не нужно.
+
 ## Что реализовано
 
 - Псевдо-3D трасса с построчной проекцией, пять тем оформления
@@ -158,14 +174,11 @@ sh tools/build_gba.sh
 (mGBA) или прошивается на картридж. По умолчанию тулчейн ищется в
 `/opt/devkitpro`; переопределяется через `DEVKITARM` / `DEVKITPRO`.
 
-Экран GBA - 240x160, а игра портретная 240x320, поэтому кадр рисуется в
-режиме Mode 3 (линейный BGR555-фреймбуфер) с уменьшением x0.5 по обеим осям в
-центр экрана; по бокам остаются чёрные поля. Время идёт от каскада Timer2/Timer3
-(16384 Гц). Управление: крестовина - движение, `A` - прыжок, `START` - меню.
+В игре трасса рисуется на весь экран 240×160 в Mode 3 без масштабирования.
+Меню рисуется в 120×160 и отображается по центру. Управление: крестовина —
+движение, `A` — прыжок и подтверждение, `START` — меню.
 
-Звук на этом этапе выключен: `jb_audio_gba.c` - честная заглушка
-(`Platform_AudioInit` возвращает 0, дальше `Audio_Init` сам не грузит сэмплы).
-Настоящий звук через DirectSound (DMA-FIFO по таймеру) - следующая веха.
+Музыка и звуковые эффекты воспроизводятся через DirectSound GBA.
 
 ### Amazon Kindle 4
 
@@ -291,6 +304,45 @@ APK проверяется на наличие `libmain.so` / `libSDL2.so` дл�
 нарисована через `SDL_Renderer` в `jb_touch_sdl2.c`, а у КПК под управление
 есть свои аппаратные клавиши.
 
+## Сетевые гонки на Windows
+
+[Клиент и сервер для Windows x64](https://github.com/Katamaran21/jumpyball-decomp/releases/download/v1.4-multiplayer/jumpyball-multiplayer-windows-x64.zip)
+· [Сервер для Linux x86-64](https://github.com/Katamaran21/jumpyball-decomp/releases/download/v1.4-multiplayer/jumpyball-server-linux-x86_64.tar.gz)
+
+`jumpyball-windows-multiplayer.exe` использует классический экран 240×320,
+оригинальные трассы и управление. Сервер выбирает трассу и запускает общий
+отсчёт, когда подключены хотя бы два игрока. В комнате до восьми участников;
+на трассе соперники видны как цветные шары и не сталкиваются. Подключившиеся
+после старта ждут следующий заезд. Клавиша меню (`Enter` по умолчанию)
+отключает от сервера. Без `--connect` работает одиночная игра.
+
+Сборка клиента из корня репозитория с Visual Studio Build Tools и Python 3:
+
+```powershell
+cmake -S . -B build-win32/multiplayer -G "Visual Studio 17 2022" -A x64 -DJUMPYBALL_BACKEND=win32 -DJUMPYBALL_EMBED_ASSETS=ON -DJUMPYBALL_MULTIPLAYER=ON
+cmake --build build-win32/multiplayer --config Release
+```
+
+Сервер собирается на Windows и Linux с Rust 1.88+ без SDL2:
+
+```sh
+cargo build --manifest-path rust/Cargo.toml --locked --release --no-default-features --bin jumpyball-server
+```
+
+Для пробы на одном ПК запустите `.\jumpyball-server.exe --level 1` и дважды
+выполните `.\jumpyball-windows-multiplayer.exe --connect=127.0.0.1:28740`.
+Сервер по умолчанию слушает только локальные подключения. `--level 1`,
+`--level 2` и `--level 3` задают карту для всех заездов.
+
+Для игры через интернет на домашнем ПК направьте публичный TCP-туннель
+(например, Playit) на `127.0.0.1:28740`. Сервер и агент туннеля должны
+оставаться запущенными. На VPS можно запустить `jumpyball-server --bind 0.0.0.0:28740 --level 1`
+от обычного пользователя и разрешить входящий `TCP 28740` в фаерволе VPS.
+Игроки подключаются командой `.\jumpyball-windows-multiplayer.exe --connect=ХОСТ:ПОРТ`,
+где `ХОСТ:ПОРТ` — внешний адрес туннеля или VPS. На компьютерах игроков
+открывать порт не нужно. Аккаунтов, шифрования и защиты от подмены результатов
+нет: этот режим рассчитан на дружеские гонки, а не на рейтинговые турниры.
+
 ## Чекпоинты
 
 Чекпоинты берутся из битмапов уровней: чисто красный пиксель (RGB 255,0,0) в
@@ -317,6 +369,7 @@ APK проверяется на наличие `libmain.so` / `libSDL2.so` дл�
 | `--screen=N` | стартовый экран меню |
 | `--index=N` | стартовая позиция в меню |
 | `--unlocked=N` | сколько уровней открыто |
+| `--connect=ХОСТ:ПОРТ` | подключиться к серверу (сетевая сборка Windows) |
 | `N` (число) | масштаб окна |
 | путь | выгрузить кадр (RAW 16bpp) и выйти |
 

@@ -45,6 +45,8 @@ typedef void (*jb_track_row_fn)(const jb_track_row *row, void *user);
    g_rowHeight 0x000614a8 difference loop that follows it. */
 void Track_BuildProjTables(void);
 
+float Track_Project(float distance);
+
 extern int jb_row_proj_ofs[JB_PROJ_TABLE_N + 1]; /* g_rowProjOfs 0x00061438 */
 extern int jb_row_height[JB_PROJ_TABLE_N + 1];   /* g_rowHeight 0x000614a8 */
 

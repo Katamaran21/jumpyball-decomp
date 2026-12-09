@@ -110,7 +110,7 @@ static int ButtonY(const jb_menu *m, int i)
    g_sprBarThin tiled over 0x140 rows in steps of 10, g_sprTitleJumpyBall,
    g_sprPanelGradient at g_viewH - 0x30, then g_sprLogoPocketNewSmall at
    g_viewCenterX - 0x57, 0x11e tinted 0xff,0xff,0xff. */
-static void DrawChrome(const jb_menu *m)
+void Menu_DrawChrome(const jb_menu *m)
 {
     int y;
 
@@ -239,7 +239,7 @@ static void DrawAbout(const jb_menu *m)
 
 void Menu_DrawFrame(const jb_menu *m)
 {
-    DrawChrome(m);
+    Menu_DrawChrome(m);
     DrawButtons(m);
 
     switch (m->screen_id) {

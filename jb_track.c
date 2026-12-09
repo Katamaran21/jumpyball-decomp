@@ -10,9 +10,9 @@ short jb_tex_vstep[JB_TEX_VSTEP_ROWS * JB_TEX_VSTEP_STRIDE];
 /* JumpyBall.exe Game_Init 0x000113bc 0x000114f4 and Track_DrawFrame 0x0001dd54
    0x0001e1f8: __divs(__muls(t, kProjNum), __adds(__muls(t, kProjDenA), kProjDenB))
    then __muls by kProjScale. */
-static float Proj(float t)
+float Track_Project(float distance)
 {
-    return (t * JB_PROJ_NUM) / (t * JB_PROJ_DEN_A + JB_PROJ_DEN_B) * JB_PROJ_SCALE;
+    return (distance * JB_PROJ_NUM) / (distance * JB_PROJ_DEN_A + JB_PROJ_DEN_B) * JB_PROJ_SCALE;
 }
 
 /* JumpyBall.exe Track_DrawFrame 0x0001e358: __stod, then __subd against the
@@ -54,7 +54,7 @@ void Track_BuildProjTables(void)
 
     jb_row_proj_ofs[0] = 0;
     for (k = 0; k < JB_PROJ_TABLE_N; k++)
-        jb_row_proj_ofs[k + 1] = (int)Proj((float)k);
+        jb_row_proj_ofs[k + 1] = (int)Track_Project((float)k);
 
     /* JumpyBall.exe Game_Init 0x000113bc: DAT_000614ac = 0x96 before the loop,
        which covers byte offsets 8..0x6c of g_rowHeight 0x000614a8. */
@@ -105,15 +105,17 @@ void Track_DrawFrame(const jb_track_state *st, jb_track_row_fn draw, void *user)
     for (i = 0; i < JB_VISIBLE_ROWS + 1; i++) {
         jb_track_row row;
         float y_near, y_far, proj_near, proj_far, shift_near, shift_far;
+        int map_row;
 
         row.row = JB_VISIBLE_ROWS - i;
+        map_row = st->cam_row + row.row;
 
-        y_near = (float)st->view_bottom - Proj((float)row.row - cam);
-        y_far  = (float)st->view_bottom - Proj((float)(row.row + 1) - cam);
+        y_near = (float)st->view_bottom - Track_Project((float)row.row - cam);
+        y_far  = (float)st->view_bottom - Track_Project((float)(row.row + 1) - cam);
         /* JumpyBall.exe Track_DrawFrame 0x0001e1c4: on the first iteration the far
            edge is recomputed from __itos(iVar17 + 1) with no camera offset. */
         if (i == 0)
-            y_far = (float)st->view_bottom - Proj((float)(row.row + 1));
+            y_far = (float)st->view_bottom - Track_Project((float)(row.row + 1));
 
         proj_near = (float)st->view_bottom - y_near;
         proj_far  = (float)st->view_bottom - y_far;
@@ -135,7 +137,8 @@ void Track_DrawFrame(const jb_track_state *st, jb_track_row_fn draw, void *user)
         /* JumpyBall.exe Track_DrawFrame 0x0001e75c: g_mapCols bytes from
            g_tileGrid + (g_camRow + iVar17) * g_mapCols into DAT_000613b8. */
         for (c = 0; c < st->map_cols && c < JB_MAP_COLS; c++)
-            tiles[c] = st->tile_grid[(st->cam_row + row.row) * st->map_cols + c];
+            tiles[c] = map_row >= 0 && map_row < JB_GRID_ALLOC_ROWS
+                ? st->tile_grid[map_row * st->map_cols + c] : 0;
         row.tiles = tiles;
 
         draw(&row, user);
