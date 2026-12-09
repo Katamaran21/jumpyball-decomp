@@ -150,6 +150,8 @@ dependencies = [
  "glow",
  "jumpyball-rust",
  "sdl2",
+ "xmrs",
+ "xmrsplayer",
 ]
 
 [[package]]

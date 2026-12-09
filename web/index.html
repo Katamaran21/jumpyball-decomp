@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'">
+<title>JumpyBall 3D</title>
+<link rel="stylesheet" href="style.css">
+<main>
+  <canvas id="game" width="240" height="320" tabindex="0" aria-label="JumpyBall 3D game"></canvas>
+  <div id="status" role="status">Loading JumpyBall 3D…</div>
+  <div id="controls" aria-label="Game controls">
+    <div class="dpad" aria-label="Direction pad">
+      <button data-key="2" aria-label="Up">↑</button>
+      <button data-key="0" aria-label="Left">←</button>
+      <button data-key="3" aria-label="Down">↓</button>
+      <button data-key="1" aria-label="Right">→</button>
+    </div>
+    <div class="actions">
+      <button id="jump" data-key="4">Jump / OK</button>
+      <button data-key="6">Back</button>
+      <button data-key="8" data-run>Fly</button>
+      <button data-key="7" data-run>Cheats</button>
+      <button data-key="12" data-flight>↓ Altitude</button>
+      <button data-key="9" data-run>Pause</button>
+    </div>
+  </div>
+  <details id="help">
+    <summary>Controls</summary>
+    <p>Arrows / WASD: move · Space: jump · Enter: select · Esc: back</p>
+    <p>F2: fly · Ctrl+Shift+C: cheats · P: pause · R: restart · M: mute</p>
+    <p>In flight, drag the game to look, or click to capture the mouse.
+      Space / Ctrl: altitude · Shift: boost.</p>
+  </details>
+</main>
+<script type="module" src="game.js"></script>
+</html>

@@ -1,5 +1,7 @@
+#[cfg(feature = "desktop")]
 use std::rc::Rc;
 
+#[cfg(feature = "desktop")]
 use glow::{Context, HasContext};
 use jumpyball_rust::{bitmap::Bitmap, game::Theme};
 
@@ -109,6 +111,7 @@ impl Image {
     }
 }
 
+#[cfg(feature = "desktop")]
 pub struct Texture {
     gl: Rc<Context>,
     handle: glow::Texture,
@@ -116,6 +119,7 @@ pub struct Texture {
     height: i32,
 }
 
+#[cfg(feature = "desktop")]
 impl Texture {
     pub fn upload(gl: &Rc<Context>, image: Image) -> Result<Self, String> {
         Self::new(
@@ -225,6 +229,7 @@ impl Texture {
     }
 }
 
+#[cfg(feature = "desktop")]
 impl Drop for Texture {
     fn drop(&mut self) {
         unsafe { self.gl.delete_texture(self.handle) };

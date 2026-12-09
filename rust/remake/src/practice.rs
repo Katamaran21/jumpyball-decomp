@@ -1,4 +1,5 @@
 use jumpyball_rust::game::Run;
+#[cfg(feature = "desktop")]
 use sdl2::keyboard::{Mod, Scancode};
 
 use crate::world::FlightCamera;
@@ -32,6 +33,17 @@ pub struct Practice {
     pub flight: Option<FlightCamera>,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Command {
+    Cheats,
+    Flight,
+    Up,
+    Down,
+    Back,
+    Confirm,
+    Other,
+}
+
 impl Practice {
     pub fn active(&self) -> bool {
         self.menu.is_some() || self.flight.is_some()
@@ -41,20 +53,37 @@ impl Practice {
         self.flight.is_some() && self.menu.is_none()
     }
 
+    #[cfg(feature = "desktop")]
     pub fn handle_key(&mut self, key: Scancode, modifiers: Mod, run: &mut Run) -> bool {
-        if key == Scancode::C
+        let command = if key == Scancode::C
             && modifiers.intersects(Mod::LCTRLMOD | Mod::RCTRLMOD)
             && modifiers.intersects(Mod::LSHIFTMOD | Mod::RSHIFTMOD)
         {
+            Command::Cheats
+        } else {
+            match key {
+                Scancode::F2 => Command::Flight,
+                Scancode::Up | Scancode::W => Command::Up,
+                Scancode::Down | Scancode::S => Command::Down,
+                Scancode::Escape => Command::Back,
+                Scancode::Return | Scancode::Space => Command::Confirm,
+                _ => Command::Other,
+            }
+        };
+        self.command(command, run)
+    }
+
+    pub fn command(&mut self, command: Command, run: &mut Run) -> bool {
+        if command == Command::Cheats {
             self.menu = self.menu.is_none().then_some(Cheat::FreeCamera);
-        } else if key == Scancode::F2 {
+        } else if command == Command::Flight {
             self.toggle_camera(run);
         } else if let Some(selected) = self.menu {
-            match key {
-                Scancode::Up | Scancode::W => self.menu = Some(selected.scroll(false)),
-                Scancode::Down | Scancode::S => self.menu = Some(selected.scroll(true)),
-                Scancode::Escape => self.menu = None,
-                Scancode::Return | Scancode::Space => match selected {
+            match command {
+                Command::Up => self.menu = Some(selected.scroll(false)),
+                Command::Down => self.menu = Some(selected.scroll(true)),
+                Command::Back => self.menu = None,
+                Command::Confirm => match selected {
                     Cheat::FreeCamera => self.toggle_camera(run),
                     Cheat::AirJumps => run.air_jumps = !run.air_jumps,
                     Cheat::NextCheckpoint => {
@@ -67,7 +96,7 @@ impl Practice {
                 _ => {}
             }
         } else if self.flight.is_some() {
-            if key == Scancode::Escape {
+            if command == Command::Back {
                 self.flight = None;
             }
         } else {
@@ -85,7 +114,7 @@ impl Practice {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, feature = "desktop"))]
 mod tests {
     use super::*;
 

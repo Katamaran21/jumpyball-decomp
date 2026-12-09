@@ -1,20 +1,12 @@
 #![cfg_attr(target_os = "windows", windows_subsystem = "windows")]
 
-mod display;
-mod practice;
-mod render;
-mod software;
-mod textures;
-mod ui;
-mod world;
-
 use std::{
     path::PathBuf,
     time::{Duration, Instant},
 };
 
-use display::Display;
 use glam::{Vec2, Vec3};
+use jumpyball_3d::{TITLE, display::Display, practice::Practice, ui::Ui};
 use jumpyball_rust::{
     audio::{Audio, Effect},
     bitmap::save_rgb,
@@ -22,14 +14,10 @@ use jumpyball_rust::{
     game::{Controls, LEVELS, Run, STEPS_PER_SECOND},
     keys::{self, DEFAULT_KEYS},
 };
-use practice::Practice;
 use sdl2::{
     event::{Event, WindowEvent},
     keyboard::Scancode,
 };
-use ui::Ui;
-
-const TITLE: &str = "JumpyBall 3D";
 
 #[derive(Default)]
 struct Options {

@@ -7,9 +7,20 @@ rust-version = "1.88"
 [[bin]]
 name = "jumpyball-3d"
 path = "src/main.rs"
+required-features = ["desktop"]
+
+[lib]
+crate-type = ["rlib", "cdylib"]
+
+[features]
+default = ["desktop"]
+desktop = ["dep:glow", "dep:sdl2", "jumpyball-rust/audio"]
+web = ["dep:xmrs", "dep:xmrsplayer"]
 
 [dependencies]
 glam = "0.30"
-glow = "0.16"
-jumpyball-rust = { path = "..", default-features = false, features = ["audio", "classic-art"] }
-sdl2 = { version = "0.38", features = ["bundled", "static-link"] }
+glow = { version = "0.16", optional = true }
+jumpyball-rust = { path = "..", default-features = false, features = ["classic-art"] }
+sdl2 = { version = "0.38", features = ["bundled", "static-link"], optional = true }
+xmrs = { version = "0.15", default-features = false, optional = true }
+xmrsplayer = { version = "0.15", default-features = false, features = ["std", "import_mod"], optional = true }
