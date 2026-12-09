@@ -304,17 +304,22 @@ APK проверяется на наличие `libmain.so` / `libSDL2.so` дл�
 нарисована через `SDL_Renderer` в `jb_touch_sdl2.c`, а у КПК под управление
 есть свои аппаратные клавиши.
 
-## Сетевые гонки на Windows
+## Сетевые гонки
 
-[Клиент и сервер для Windows x64](https://github.com/Katamaran21/jumpyball-decomp/releases/download/v1.4-multiplayer/jumpyball-multiplayer-windows-x64.zip)
-· [Сервер для Linux x86-64](https://github.com/Katamaran21/jumpyball-decomp/releases/download/v1.4-multiplayer/jumpyball-server-linux-x86_64.tar.gz)
+[Релиз сетевой версии](https://github.com/Katamaran21/jumpyball-decomp/releases/tag/v1.4.1-multiplayer):
+Windows x64 и ARM64, Linux x86-64 и ARM64, Android (отдельное APK).
+На Linux нужен SDL2 (`libsdl2-2.0-0` в Debian и Ubuntu).
 
-`jumpyball-windows-multiplayer.exe` использует классический экран 240×320,
-оригинальные трассы и управление. Сервер выбирает трассу и запускает общий
+Выберите **Online** в главном меню для входа в публичную комнату
+`udp://lr-rep.tun.ply.gg:56192`. На Android используйте экранную крестовину
+и кнопку прыжка. Комната доступна, пока запущены сервер и агент Playit.
+
+В сетевой версии остались классический экран 240×320, оригинальные трассы
+и управление. Сервер выбирает трассу и запускает общий
 отсчёт, когда подключены хотя бы два игрока. В комнате до восьми участников;
 на трассе соперники видны как цветные шары и не сталкиваются. Подключившиеся
 после старта ждут следующий заезд. Клавиша меню (`Enter` по умолчанию)
-отключает от сервера. Без `--connect` работает одиночная игра.
+отключает от сервера. Пункт **Play** запускает одиночную игру.
 
 Сборка клиента из корня репозитория с Visual Studio Build Tools и Python 3:
 
@@ -323,25 +328,35 @@ cmake -S . -B build-win32/multiplayer -G "Visual Studio 17 2022" -A x64 -DJUMPYB
 cmake --build build-win32/multiplayer --config Release
 ```
 
+Для Windows ARM64 используйте `-A ARM64` в отдельном каталоге сборки. На Linux
+с SDL2 и Python 3:
+
+```sh
+cmake -S . -B build/multiplayer -DCMAKE_BUILD_TYPE=Release -DJUMPYBALL_MULTIPLAYER=ON -DJUMPYBALL_EMBED_ASSETS=ON
+cmake --build build/multiplayer --parallel
+```
+
+Android APK собирается командой `sh tools/build_android_multiplayer.sh` с JDK 17,
+Android SDK (`platforms;android-35`, `build-tools;35.0.0`) и NDK `28.2.13676358`.
+
 Сервер собирается на Windows и Linux с Rust 1.88+ без SDL2:
 
 ```sh
 cargo build --manifest-path rust/Cargo.toml --locked --release --no-default-features --bin jumpyball-server
 ```
 
-Для пробы на одном ПК запустите `.\jumpyball-server.exe --level 1` и дважды
-выполните `.\jumpyball-windows-multiplayer.exe --connect=127.0.0.1:28740`.
-Сервер по умолчанию слушает только локальные подключения. `--level 1`,
-`--level 2` и `--level 3` задают карту для всех заездов.
+Для пробы на одном ПК запустите `.\jumpyball-server.exe --bind 127.0.0.1:28740 --level 1`
+и дважды выполните `.\jumpyball-windows-multiplayer.exe --connect=udp://127.0.0.1:28740`.
+Сервер принимает TCP и UDP на одном номере порта; `--level 1`, `--level 2`
+и `--level 3` задают карту для всех заездов.
 
-Для игры через интернет на домашнем ПК направьте публичный TCP-туннель
-(например, Playit) на `127.0.0.1:28740`. Сервер и агент туннеля должны
-оставаться запущенными. На VPS можно запустить `jumpyball-server --bind 0.0.0.0:28740 --level 1`
-от обычного пользователя и разрешить входящий `TCP 28740` в фаерволе VPS.
-Игроки подключаются командой `.\jumpyball-windows-multiplayer.exe --connect=ХОСТ:ПОРТ`,
-где `ХОСТ:ПОРТ` — внешний адрес туннеля или VPS. На компьютерах игроков
-открывать порт не нужно. Аккаунтов, шифрования и защиты от подмены результатов
-нет: этот режим рассчитан на дружеские гонки, а не на рейтинговые турниры.
+Для Playit направьте **UDP**-туннель на `127.0.0.1:28740`. В `--bind` указывается
+локальный интерфейс, а не внешний адрес Playit (иначе Windows сообщает ошибку
+`10049`). Для входа с другого компьютера используйте **Online** или
+`.\jumpyball-windows-multiplayer.exe --connect=udp://lr-rep.tun.ply.gg:56192`.
+Linux-клиент принимает тот же аргумент `--connect`. Для TCP оставьте адрес без
+`udp://`. Аккаунтов, шифрования и защиты от подмены результатов нет: режим
+рассчитан на дружеские гонки, а не на рейтинговые турниры.
 
 ## Чекпоинты
 
@@ -369,7 +384,7 @@ cargo build --manifest-path rust/Cargo.toml --locked --release --no-default-feat
 | `--screen=N` | стартовый экран меню |
 | `--index=N` | стартовая позиция в меню |
 | `--unlocked=N` | сколько уровней открыто |
-| `--connect=ХОСТ:ПОРТ` | подключиться к серверу (сетевая сборка Windows) |
+| `--connect=udp://ХОСТ:ПОРТ` | подключиться по UDP (сетевая сборка); без `udp://` используется TCP |
 | `N` (число) | масштаб окна |
 | путь | выгрузить кадр (RAW 16bpp) и выйти |
 

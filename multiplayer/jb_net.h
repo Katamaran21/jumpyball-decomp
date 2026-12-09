@@ -9,6 +9,7 @@
 #define JB_NET_SLOTS 8
 #define JB_NET_ONLINE 1
 #define JB_NET_ACTIVE 2
+#define JB_NET_PUBLIC_SERVER "udp://lr-rep.tun.ply.gg:56192"
 
 enum {
     JB_NET_LOBBY, JB_NET_COUNTDOWN, JB_NET_RACE, JB_NET_RESULTS

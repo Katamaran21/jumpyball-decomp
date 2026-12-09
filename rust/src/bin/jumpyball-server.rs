@@ -1,5 +1,5 @@
 use std::io::{self, Read, Write};
-use std::net::{TcpListener, TcpStream};
+use std::net::{SocketAddr, TcpListener, TcpStream, UdpSocket};
 use std::process::ExitCode;
 use std::time::{Duration, Instant};
 
@@ -9,6 +9,9 @@ const MAGIC: &[u8; 4] = b"JBM\x01";
 const SLOTS: usize = 8;
 const SAMPLE_SIZE: usize = 20;
 const SNAPSHOT_SIZE: usize = 16 + SLOTS * 12;
+const UDP_MAGIC: &[u8; 4] = b"JBU\x01";
+const UDP_HEADER: usize = 8;
+const UDP_SIZE: usize = UDP_HEADER + SNAPSHOT_SIZE;
 const TICK: Duration = Duration::from_millis(50);
 const TIMEOUT: Duration = Duration::from_secs(5);
 const COUNTDOWN: u32 = 3_000;
@@ -176,7 +179,7 @@ impl Room {
     }
 }
 
-struct Connection {
+struct TcpConnection {
     stream: TcpStream,
     input: [u8; SAMPLE_SIZE],
     received: usize,
@@ -186,7 +189,7 @@ struct Connection {
     last_output: Instant,
 }
 
-impl Connection {
+impl TcpConnection {
     fn open(stream: TcpStream, now: Instant) -> io::Result<Self> {
         stream.set_nonblocking(true)?;
         stream.set_nodelay(true)?;
@@ -247,8 +250,84 @@ impl Connection {
     }
 }
 
-fn serve(listener: TcpListener, level: u8) -> io::Result<()> {
+struct UdpPeer {
+    address: SocketAddr,
+    sequence: u32,
+    last_input: Instant,
+    reply: bool,
+}
+
+enum Connection {
+    Tcp(TcpConnection),
+    Udp(UdpPeer),
+}
+
+fn newer_sequence(sequence: u32, previous: u32) -> bool {
+    (1..1 << 31).contains(&sequence.wrapping_sub(previous))
+}
+
+fn udp_poll(packet: &[u8]) -> Option<(u32, Sample)> {
+    if packet.len() != UDP_SIZE || &packet[..4] != UDP_MAGIC {
+        return None;
+    }
+    let sequence = u32::from_le_bytes(packet[4..UDP_HEADER].try_into().ok()?);
+    let sample = Sample::decode(
+        packet[UDP_HEADER..UDP_HEADER + SAMPLE_SIZE]
+            .try_into()
+            .ok()?,
+    )?;
+    Some((sequence, sample))
+}
+
+fn receive_udp(
+    socket: &UdpSocket,
+    connections: &mut [Option<Connection>; SLOTS],
+    room: &mut Room,
+    now: Instant,
+) {
+    let mut packet = [0; UDP_SIZE + 1];
+    for _ in 0..SLOTS * 4 {
+        let (size, address) = match socket.recv_from(&mut packet) {
+            Ok(datagram) => datagram,
+            Err(error)
+                if error.kind() == io::ErrorKind::Interrupted
+                    || (cfg!(windows) && matches!(error.raw_os_error(), Some(10040 | 10054))) =>
+            {
+                continue;
+            }
+            Err(_) => break,
+        };
+        let Some((sequence, sample)) = udp_poll(&packet[..size]) else {
+            continue;
+        };
+        let slot = connections.iter().position(|connection| {
+            matches!(connection, Some(Connection::Udp(peer)) if peer.address == address)
+        });
+        if let Some(slot) = slot {
+            if let Some(Connection::Udp(peer)) = &mut connections[slot] {
+                if !newer_sequence(sequence, peer.sequence) {
+                    continue;
+                }
+                peer.sequence = sequence;
+                peer.last_input = now;
+                peer.reply = true;
+            }
+            room.receive(slot, sample);
+        } else if let Some(slot) = connections.iter().position(Option::is_none) {
+            connections[slot] = Some(Connection::Udp(UdpPeer {
+                address,
+                sequence,
+                last_input: now,
+                reply: true,
+            }));
+            room.receive(slot, sample);
+        }
+    }
+}
+
+fn serve(listener: TcpListener, udp: UdpSocket, level: u8) -> io::Result<()> {
     listener.set_nonblocking(true)?;
+    udp.set_nonblocking(true)?;
     let start = Instant::now();
     let mut room = Room::new(level);
     let mut connections: [Option<Connection>; SLOTS] = std::array::from_fn(|_| None);
@@ -259,7 +338,8 @@ fn serve(listener: TcpListener, level: u8) -> io::Result<()> {
             match listener.accept() {
                 Ok((stream, _)) => {
                     if let Some(slot) = connections.iter().position(Option::is_none) {
-                        connections[slot] = Connection::open(stream, tick).ok();
+                        connections[slot] =
+                            TcpConnection::open(stream, tick).ok().map(Connection::Tcp);
                     }
                 }
                 Err(error) if error.kind() == io::ErrorKind::WouldBlock => break,
@@ -268,20 +348,33 @@ fn serve(listener: TcpListener, level: u8) -> io::Result<()> {
             }
         }
         for (slot, connection) in connections.iter_mut().enumerate() {
-            if connection
-                .as_mut()
-                .is_some_and(|client| !client.read(&mut room, slot, tick))
-            {
+            let expired = match connection {
+                Some(Connection::Tcp(client)) => !client.read(&mut room, slot, tick),
+                Some(Connection::Udp(peer)) => tick.duration_since(peer.last_input) >= TIMEOUT,
+                None => false,
+            };
+            if expired {
                 *connection = None;
                 room.racers[slot] = Racer::default();
             }
         }
+        receive_udp(&udp, &mut connections, &mut room, tick);
         room.update(clock);
         for (slot, connection) in connections.iter_mut().enumerate() {
-            if connection
-                .as_mut()
-                .is_some_and(|client| !client.write(&room, slot, tick, clock))
-            {
+            let disconnected = match connection {
+                Some(Connection::Tcp(client)) => !client.write(&room, slot, tick, clock),
+                Some(Connection::Udp(peer)) if peer.reply => {
+                    let mut packet = [0; UDP_SIZE];
+                    packet[..4].copy_from_slice(UDP_MAGIC);
+                    packet[4..UDP_HEADER].copy_from_slice(&peer.sequence.to_le_bytes());
+                    packet[UDP_HEADER..].copy_from_slice(&room.snapshot(slot, clock));
+                    let _ = udp.send_to(&packet, peer.address);
+                    peer.reply = false;
+                    false
+                }
+                _ => false,
+            };
+            if disconnected {
                 *connection = None;
                 room.racers[slot] = Racer::default();
             }
@@ -322,11 +415,10 @@ fn main() -> ExitCode {
         return ExitCode::FAILURE;
     }
     let result = TcpListener::bind(&address).and_then(|listener| {
-        println!(
-            "JumpyBall listening on {} (track {level})",
-            listener.local_addr()?
-        );
-        serve(listener, (level - 1) as u8)
+        let address = listener.local_addr()?;
+        let udp = UdpSocket::bind(address)?;
+        println!("JumpyBall listening on {address} (TCP/UDP, track {level})");
+        serve(listener, udp, (level - 1) as u8)
     });
     if let Err(error) = result {
         eprintln!("JumpyBall server: {error}");
@@ -402,5 +494,20 @@ mod tests {
         packet[16] = 0;
         packet[12..16].copy_from_slice(&u32::MAX.to_le_bytes());
         assert!(Sample::decode(&packet).is_none());
+    }
+
+    #[test]
+    fn udp_polls_match_reply_size_and_use_wrapping_sequences() {
+        let mut packet = [0; UDP_SIZE + 1];
+        packet[..4].copy_from_slice(UDP_MAGIC);
+        packet[4..UDP_HEADER].copy_from_slice(&7u32.to_le_bytes());
+        packet[UDP_HEADER..UDP_HEADER + 4].copy_from_slice(MAGIC);
+        assert!(udp_poll(&packet).is_none());
+        assert!(udp_poll(&packet[..UDP_HEADER + SAMPLE_SIZE]).is_none());
+        assert_eq!(udp_poll(&packet[..UDP_SIZE]).unwrap().0, 7);
+        assert!(newer_sequence(7, 6));
+        assert!(!newer_sequence(7, 7));
+        assert!(!newer_sequence(6, 7));
+        assert!(newer_sequence(0, u32::MAX));
     }
 }

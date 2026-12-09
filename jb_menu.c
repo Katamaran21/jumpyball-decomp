@@ -6,6 +6,25 @@
 #include "jb_text.h"
 
 #define JB_MENU_ITEMS 4
+#ifdef JB_MULTIPLAYER
+#define JB_MAIN_ITEMS 5
+#else
+#define JB_MAIN_ITEMS JB_MENU_ITEMS
+#endif
+#define JB_MAIN_SETTINGS (JB_MAIN_ITEMS - 3)
+#define JB_MAIN_ABOUT (JB_MAIN_ITEMS - 2)
+
+static int ItemCount(const jb_menu *m)
+{
+    switch (m->screen_id) {
+    case JB_SCREEN_LEVELS:
+    case JB_SCREEN_ABOUT:
+    case JB_SCREEN_SETTINGS:
+        return JB_MENU_ITEMS;
+    default:
+        return JB_MAIN_ITEMS;
+    }
+}
 
 /* GBA JB_MENU_HALF composites the menu natively at 120x160 - half the 240x320
    canvas - to drop the 4x present-time overdraw. Every literal coordinate,
@@ -21,8 +40,12 @@
 
 /* JumpyBall.exe Menu_DrawFrame 0x0001a7d0 draws g_screen 0 from 0x00026920
    'Play', 0x00026914 'Settings', 0x0002690c 'About', 0x00026904 'Exit'. */
-static const char *const jb_items_main[JB_MENU_ITEMS] = {
-    "Play", "Settings", "About", "Exit"
+static const char *const jb_items_main[JB_MAIN_ITEMS] = {
+    "Play",
+#ifdef JB_MULTIPLAYER
+    "Online",
+#endif
+    "Settings", "About", "Exit"
 };
 
 /* JumpyBall.exe Menu_DrawFrame 0x0001a7d0, g_screen 1: 0x00026874 'Level 1',
@@ -44,8 +67,11 @@ static const char *const jb_items_settings[JB_MENU_ITEMS] = {
 /* JumpyBall.exe Menu_DrawFrame 0x0001a7d0 subtitle pairs for g_screen 0:
    0x000268f4 + 0x000268e8, 0x000268d0 + 0x000268bc, 0x000268ac + 0x00026898,
    0x0002688c + 0x0002687c. */
-static const char *const jb_subs_main[JB_MENU_ITEMS][2] = {
+static const char *const jb_subs_main[JB_MAIN_ITEMS][2] = {
     { "Choose a track",       "and play" },
+#ifdef JB_MULTIPLAYER
+    { "Join the public room", "and race online" },
+#endif
     { "Set the sound volume", "and other settings" },
     { "About the team",       "who made this game" },
     { "Return to",            "Windows Mobile" }
@@ -103,6 +129,10 @@ static const int jb_item_y[JB_MENU_ITEMS] = { 87, 128, 169, 210 };
    ((g_layoutMode == 0x14) * -10 + 0x29) * i + 0x4b. */
 static int ButtonY(const jb_menu *m, int i)
 {
+#ifdef JB_MULTIPLAYER
+    if (ItemCount(m) > JB_MENU_ITEMS)
+        return JB_MC(75 + 33 * i);
+#endif
     return JB_MC(((m->layout_mode == JB_LAYOUT_176x220) * -10 + 0x29) * i + 0x4b);
 }
 
@@ -142,7 +172,7 @@ static void DrawButtons(const jb_menu *m)
     if (m->screen_id == JB_SCREEN_ABOUT)
         return;
 
-    for (i = 0; i < JB_MENU_ITEMS; i++)
+    for (i = 0; i < ItemCount(m); i++)
         Blit(m->screen, 0, ButtonY(m, i), JB_MC(0xa0 - (m->layout_mode >> 1)),
              JB_MC(32), m->button_narrow, m->key, 0, 0);
 
@@ -155,8 +185,11 @@ static void DrawButtons(const jb_menu *m)
 static void DrawItem(const jb_menu *m, int i, const char *s, int r, int g,
                      int b)
 {
+    int text_y = ItemCount(m) > JB_MENU_ITEMS
+        ? 87 + 33 * i : jb_item_y[i];
+
     Text_DrawCentered(m->screen, JB_MC((m->index == i) * 0x10 + 0x23),
-                      JB_MC(jb_item_y[i]), s, 0, r, g, b);
+                      JB_MC(text_y), s, 0, r, g, b);
 }
 
 /* JumpyBall.exe Menu_DrawFrame 0x0001a7d0 subtitle pair, both align 1 and
@@ -173,7 +206,7 @@ static void DrawMain(const jb_menu *m)
 {
     int i;
 
-    for (i = 0; i < JB_MENU_ITEMS; i++)
+    for (i = 0; i < JB_MAIN_ITEMS; i++)
         DrawItem(m, i, jb_items_main[i], 0xff, 0xff, 0xff);
     DrawSub(m, jb_subs_main[m->index], 0);
 }
@@ -298,9 +331,13 @@ static int Confirm(jb_menu *m)
     default:
         if (m->index == 0)
             Menu_ScreenSet(m, JB_SCREEN_LEVELS, 0);
+#ifdef JB_MULTIPLAYER
         else if (m->index == 1)
+            return JB_MENU_ONLINE;
+#endif
+        else if (m->index == JB_MAIN_SETTINGS)
             Menu_ScreenSet(m, JB_SCREEN_SETTINGS, 0);
-        else if (m->index == 2)
+        else if (m->index == JB_MAIN_ABOUT)
             Menu_ScreenSet(m, JB_SCREEN_ABOUT, 4);
         else
             return JB_MENU_QUIT;
@@ -313,11 +350,13 @@ static int Confirm(jb_menu *m)
    0..3, plays g_sndMenuClick, then forces 3 while g_screen is 2 or 5. */
 static void Step(jb_menu *m, int delta)
 {
+    int last = ItemCount(m) - 1;
+
     Audio_Play(JB_SND_MENU);
     m->index += delta;
     if (m->index < 0)
-        m->index = 3;
-    else if (m->index > 3)
+        m->index = last;
+    else if (m->index > last)
         m->index = 0;
     if (m->screen_id == JB_SCREEN_ABOUT)
         m->index = 3;

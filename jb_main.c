@@ -171,6 +171,15 @@ static void BeginLevel(int level, unsigned ticks)
 }
 
 #ifdef JB_MULTIPLAYER
+static void JoinMultiplayer(const char *endpoint)
+{
+    jb_online = Net_Connect(endpoint);
+    jb_online_round = 0;
+    if (!jb_online)
+        Platform_ShowError("JumpyBall Multiplayer", Net_Error());
+    jb_prev_ticks = Platform_Ticks();
+}
+
 static void LeaveMultiplayer(const char *error)
 {
     Net_Close();
@@ -308,6 +317,12 @@ static void Frame(void)
         }
     } else {
         act = PumpKeys();
+#ifdef JB_MULTIPLAYER
+        if (act == JB_MENU_ONLINE) {
+            JoinMultiplayer(JB_NET_PUBLIC_SERVER);
+            ticks = jb_prev_ticks;
+        }
+#endif
         if (act == JB_MENU_QUIT) {
             jb_should_quit = 1;
             return;
@@ -654,10 +669,8 @@ int main(int argc, char **argv)
     jb_dump_path  = dump_path;
 #ifdef JB_MULTIPLAYER
     if (endpoint) {
-        jb_online = Net_Connect(endpoint);
-        if (!jb_online)
-            Platform_ShowError("JumpyBall Multiplayer", Net_Error());
-        else
+        JoinMultiplayer(endpoint);
+        if (jb_online)
             start_level = -1;
     }
 #endif
