@@ -2,6 +2,7 @@ build/
 build-cmake/
 build-gba/
 build-nds/
+build-nds-3d/
 build-32x/
 build-n64/
 rust/target/

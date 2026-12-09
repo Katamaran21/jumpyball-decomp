@@ -31,6 +31,11 @@ jb_surface *Platform_BackBuffer(void);
 
 void Platform_Present(void);
 
+#ifdef JB_NATIVE_3D
+#include "jb_player.h"
+void Platform_SetScene(const jb_player_state *player, int theme);
+#endif
+
 #if defined(JB_BACKEND_GBA) || defined(JB_BACKEND_NDS) || defined(JB_BACKEND_32X)
 /* Selects the top-left sub-rectangle of the back buffer displayed this frame. */
 void Platform_SetPresentView(int w, int h, int scale);

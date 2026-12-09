@@ -205,7 +205,7 @@ void Mod_AdvanceRow(void)
                 }
                 jb_M.orderidx = jb_M.restart;
             }
-            jb_M.patno = jb_M.file[MOD_ORDER_OFS + jb_M.orderidx];
+            jb_M.patno = jb_M.order[jb_M.orderidx];
         }
         return;
     }
@@ -214,7 +214,7 @@ void Mod_AdvanceRow(void)
         return;
     }
     jb_M.orderidx  = (int)jb_M.jumporder;
-    jb_M.patno     = jb_M.file[MOD_ORDER_OFS + jb_M.orderidx];
+    jb_M.patno     = jb_M.order[jb_M.orderidx];
     jb_M.cellofs   = (int)jb_M.jumpcell;
     jb_M.jumporder = MOD_NOJUMP;
     if (jb_M.cellofs >= jb_M.chans * 0x40) jb_M.cellofs = 0;

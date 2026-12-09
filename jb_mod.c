@@ -109,6 +109,7 @@ void Mod_Stop(void)
     if (jb_M.file != NULL)
         free(jb_M.file);
     jb_M.file = 0;
+    jb_M.order = 0;
     jb_M.pat  = 0;
 }
 
@@ -203,6 +204,7 @@ int Mod_PlayStatic(const unsigned char *data, int size, int volume, int loop)
     memset(jb_M.loopstart, 0, sizeof jb_M.loopstart);
     LoadSamples(data, size, sampbase);
 
+    jb_M.order     = data + MOD_ORDER_OFS;
     jb_M.pat       = data + 0x43c;
     jb_M.chans     = chans;
     jb_M.songlen   = songlen;
@@ -210,7 +212,7 @@ int Mod_PlayStatic(const unsigned char *data, int size, int volume, int loop)
     if (jb_M.restart == 0x7f || jb_M.restart >= songlen) jb_M.restart = 0;
     jb_M.orderidx  = 0;
     jb_M.cellofs   = 0;
-    jb_M.patno     = data[MOD_ORDER_OFS];
+    jb_M.patno     = jb_M.order[0];
     jb_M.speed     = 6;
     jb_M.tick      = 6;
     jb_M.tickhz    = 0x32;

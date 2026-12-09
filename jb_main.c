@@ -14,7 +14,7 @@
 #include "jb_trackrow.h"
 
 #if !defined(JB_BACKEND_WIN32) && !defined(JB_BACKEND_GBA) && \
-    !defined(JB_BACKEND_NDS) && !defined(JB_BACKEND_32X)
+    !defined(JB_BACKEND_NDS) && !defined(JB_BACKEND_32X) && !defined(JB_BACKEND_N64)
 /* SDL2 renames main to SDL_main on Windows and Android. */
 #include <SDL_main.h>
 #endif
@@ -112,6 +112,7 @@ static void Timer_DrawHud(const jb_surface *dst, int cam_row, int r, int g, int 
    drawer from g_theme 0x00064944: 0 TrackRow_DrawIce 0x00016e98,
    1 TrackRow_DrawDesert 0x00015b80, 2 TrackRow_DrawForest 0x00017ad4,
    3 TrackRow_DrawSky 0x000167bc, 4 TrackRow_DrawGrass 0x00019198. */
+#ifndef JB_NATIVE_3D
 static void DrawRow(const jb_track_row *row, void *user)
 {
     const jb_trackrow_ctx *ctx = (const jb_trackrow_ctx *)user;
@@ -134,6 +135,8 @@ static void DrawRow(const jb_track_row *row, void *user)
         break;
     }
 }
+
+#endif
 
 /* JumpyBall.exe Level_Begin 0x0001376c fills g_backdrop 0x00061b28 from the
    theme bitmap, and the menu confirm at 0x00021b04 calls Player_Respawn
@@ -298,11 +301,17 @@ static void Frame(void)
                                 JB_GAME_PRESENT_SCALE);
 #endif
 
+#ifdef JB_NATIVE_3D
+    Platform_SetScene(NULL, 0);
+#endif
     if (jb_kc.active) {
         KeyConfig_DrawFrame(&jb_kc);
     } else if (jb_mode == JB_MODE_MENU) {
         Menu_DrawFrame(&jb_m);
     } else {
+        const jb_sprite *backdrop = jb_stg.backdrop_res == JB_RES_BACKDROP_DESERT
+                                    ? &jb_a.backdrop_desert : &jb_a.backdrop_ice;
+
         jb_st.cam_row       = jb_pl.cam_row;
         jb_st.cam_pixel_ofs = jb_pl.cam_pixel_ofs;
         jb_st.ball_prev_x   = jb_pl.ball_prev_x;
@@ -312,16 +321,24 @@ static void Frame(void)
         /* JumpyBall.exe Level_Begin 0x0001376c fills g_backdrop 0x00061b28
            with Blit_NoKey 0x00023a3c of g_viewW x g_viewH from the theme
            bitmap LoadBitmapW picked for g_theme 0x00064944. */
-        Blit_NoKey(jb_back, 0, 0, JB_GAME_VIEW_W, jb_ctx.view_bottom,
-                   (jb_stg.backdrop_res == JB_RES_BACKDROP_DESERT)
-                       ? &jb_a.backdrop_desert : &jb_a.backdrop_ice, 0, 0);
+        Blit_NoKey(jb_back, 0, 0, JB_GAME_VIEW_W, jb_ctx.view_bottom, backdrop, 0, 0);
 
+#ifdef JB_NATIVE_3D
+        if (backdrop->h < jb_ctx.view_bottom) {
+            size_t stride = (size_t)jb_back->y_pitch;
+
+            memset(jb_back->pixels + backdrop->h * stride, 0,
+                   (jb_ctx.view_bottom - backdrop->h) * stride * sizeof(*jb_back->pixels));
+        }
+        Platform_SetScene(&jb_pl, jb_stg.theme);
+#else
         Track_DrawFrame(&jb_st, DrawRow, &jb_ctx);
 
         jb_ball_st.ball_y     = jb_pl.ball_y;
         jb_ball_st.ball_vel_z = jb_pl.vel_z;
         jb_ball_st.ball_spin  = jb_pl.spin;
         Ball_DrawFrame(&jb_ball_st);
+#endif
         if (jb_ball_st.layout_mode == JB_LAYOUT_240x320)
             Timer_DrawHud(jb_back, jb_pl.cam_row, jb_ball_st.hud_r,
                           jb_ball_st.hud_g, jb_ball_st.hud_b);

@@ -34,6 +34,7 @@ typedef struct {
 
 typedef struct {
     unsigned char *file;
+    const unsigned char *order;
     const unsigned char *pat;
     int            chans, songlen, restart;
     int            orderidx, patno, cellofs;
