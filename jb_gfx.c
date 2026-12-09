@@ -1,6 +1,23 @@
 /* Graphics core ported from JumpyBall.exe (imagebase 0x00010000). */
 #include "jb_gfx.h"
 
+#include <string.h>
+
+/* GBATEK "GBA Memory Map": the 32 KB IWRAM at 0x03000000 is a 32-bit zero-wait
+   bus, versus the Game Pak's waited 16-bit bus, so ARM code there fetches one
+   cycle per instruction; the devkitARM gba crt0 copies the .iwram section from
+   ROM at startup.  ROM is past the THUMB BL range from IWRAM, so calls out of
+   these functions use long_call.  GBA-only; other backends see a plain
+   definition. */
+#ifdef JB_BACKEND_GBA
+#define JB_IWRAM_CODE \
+    __attribute__((section(".iwram"), long_call, target("arm")))
+#elif defined(JB_BACKEND_32X)
+#define JB_IWRAM_CODE __attribute__((section(".ramtext")))
+#else
+#define JB_IWRAM_CODE
+#endif
+
 /* JumpyBall.exe Gfx_CreateBackBuffer 0x00021698, 0x000269e0 / 0x000269e4 /
    0x000269e8 .data initialisers. */
 int jb_clip_w     = 240;
@@ -28,7 +45,7 @@ uint16_t Color_Pack16If16bpp(const jb_surface *dst, uint32_t colorref)
 }
 
 /* JumpyBall.exe Color_Blend 0x00023c3c. */
-uint16_t Color_Blend(const jb_surface *dst, uint16_t src, uint16_t dstpix, int blend)
+JB_IWRAM_CODE uint16_t Color_Blend(const jb_surface *dst, uint16_t src, uint16_t dstpix, int blend)
 {
     int sr, sg, sb, dr, dg, db, inv, r, g, b;
     unsigned out;
@@ -44,16 +61,22 @@ uint16_t Color_Blend(const jb_surface *dst, uint16_t src, uint16_t dstpix, int b
     dr = (dstpix >> 8) & 0xf8;
     db = (dstpix & 0x1f) << 3;
     inv = 100 - blend;
+#ifdef JB_BACKEND_32X
+    r = (int)(((unsigned)(inv * sr + dr * blend) * 5243u) >> 19);
+    b = (int)(((unsigned)(inv * sb + db * blend) * 5243u) >> 19);
+    g = (int)(((unsigned)(inv * sg + dg * blend) * 5243u) >> 19);
+#else
     r = (inv * sr + dr * blend) / 100;
     b = (inv * sb + db * blend) / 100;
     g = (inv * sg + dg * blend) / 100;
+#endif
     out = ((0xfff8 & (unsigned)g) | (unsigned)((r >> 3) << 8)) << 3;
     return (uint16_t)((out | (unsigned)(b >> 3)) & 0xffff);
 }
 
 /* JumpyBall.exe FUN_00023ddc 0x00023ddc, the pixel operation of
    Blit_Glyph_Core 0x00022288. */
-uint16_t Color_MaskTint(const jb_surface *dst, uint16_t src, uint16_t dstpix,
+JB_IWRAM_CODE uint16_t Color_MaskTint(const jb_surface *dst, uint16_t src, uint16_t dstpix,
                         int r, int g, int b)
 {
     int dr, dg, db, cov, inv, orr, ogg, obb;
@@ -66,15 +89,28 @@ uint16_t Color_MaskTint(const jb_surface *dst, uint16_t src, uint16_t dstpix,
     dr = (dstpix >> 8) & 0xf8;
     cov = (src & 0x1f) << 3;
     inv = 0xff - cov;
+#ifdef JB_BACKEND_32X
+    if (cov == 0)
+        return dstpix & 0xffdfu;
+    orr = inv * dr + cov * r + 1;
+    obb = inv * db + cov * b + 1;
+    ogg = inv * dg + cov * g + 1;
+    orr += (int)((unsigned)orr >> 8);
+    obb += (int)((unsigned)obb >> 8);
+    ogg += (int)((unsigned)ogg >> 8);
+    out = ((unsigned)orr & 0xf800u) | (((unsigned)ogg >> 5) & 0x07c0u);
+    return (uint16_t)(out | ((unsigned)obb >> 11));
+#else
     orr = (inv * dr + cov * r) / 0xff;
     obb = (inv * db + cov * b) / 0xff;
     ogg = (inv * dg + cov * g) / 0xff;
     out = ((0xfff8 & (unsigned)ogg) | (unsigned)((orr >> 3) << 8)) << 3;
     return (uint16_t)((out | (unsigned)(obb >> 3)) & 0xffff);
+#endif
 }
 
 /* JumpyBall.exe Blit_Core 0x00021a98. */
-int Blit_Core(const jb_surface *dst, int x, int y, int w, int h,
+JB_IWRAM_CODE int Blit_Core(const jb_surface *dst, int x, int y, int w, int h,
               const jb_sprite *src, int src_x, int src_y, unsigned key)
 {
     uint16_t *drow;
@@ -108,6 +144,21 @@ int Blit_Core(const jb_surface *dst, int x, int y, int w, int h,
         return 0;
     drow = dst->pixels + dst->x_pitch * x + dst->y_pitch * y;
     srow = src->pixels + src->w * src_y + src_x;
+    /* Contiguous unkeyed rows reduce to a memcpy, which devkitARM turns into
+       word LDM/STM instead of the per-halfword loop; identical output. */
+    if (key == JB_NO_KEY && dst->x_pitch == 1) {
+        if (cw > 0 && h > 0 && cw == src->w && cw == dst->y_pitch) {
+            memcpy(drow, srow, (size_t)cw * (size_t)h * sizeof(uint16_t));
+            return 1;
+        }
+        for (; h > 0; h--) {
+            if (cw > 0)
+                memcpy(drow, srow, (size_t)cw * sizeof(uint16_t));
+            drow += dst->y_pitch;
+            srow += src->w;
+        }
+        return 1;
+    }
     for (; h > 0; h--) {
         uint16_t *d = drow;
         const uint16_t *s = srow;
@@ -124,7 +175,7 @@ int Blit_Core(const jb_surface *dst, int x, int y, int w, int h,
 }
 
 /* JumpyBall.exe Blit_Keyed 0x000239f8 -> Blit_Keyed_Core 0x00022574. */
-int Blit_Keyed(const jb_surface *dst, int x, int y, int w, int h,
+JB_IWRAM_CODE int Blit_Keyed(const jb_surface *dst, int x, int y, int w, int h,
                const jb_sprite *src, int blend, unsigned key,
                int src_x, int src_y)
 {
@@ -176,7 +227,7 @@ int Blit_Keyed(const jb_surface *dst, int x, int y, int w, int h,
 
 /* JumpyBall.exe Blit_Glyph 0x000239ac -> Blit_Glyph_Core 0x00022288; every pixel
    goes through FUN_00023ddc 0x00023ddc and there is no colour key. */
-int Blit_Glyph(const jb_surface *dst, int x, int y, int w, int h,
+JB_IWRAM_CODE int Blit_Glyph(const jb_surface *dst, int x, int y, int w, int h,
                const jb_sprite *src, int r, int g, int b,
                int src_x, int src_y)
 {

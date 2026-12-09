@@ -7,6 +7,7 @@ void Mod_Init(int out_rate);
 /* jumpyball hss.dll hssSpeaker::playMusic 0x00103f1c,
    hssMusic_setVolume 0x00106228 clamps volume to 0x40 */
 int  Mod_Play(unsigned char *data, int size, int volume, int loop);
+int  Mod_PlayStatic(const unsigned char *data, int size, int volume, int loop);
 
 /* jumpyball hss.dll hssSpeaker::stopMusics 0x001042f0 */
 void Mod_Stop(void);

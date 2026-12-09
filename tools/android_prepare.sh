@@ -14,6 +14,12 @@ APP_ABI="armeabi-v7a arm64-v8a x86 x86_64"
 root=$(cd "$(dirname "$0")/.." && pwd)
 work=$root/build-android
 deps=$work/.deps
+if [ "${JUMPYBALL_MULTIPLAYER:-0}" = 1 ]; then
+    work=$work/multiplayer
+    APP_ID=$APP_ID.multiplayer
+    VERSION_CODE=4
+    VERSION_NAME=1.4.1
+fi
 app=$work/app
 
 mkdir -p "$deps"
@@ -49,13 +55,20 @@ for f in "$root"/jb_*.c "$root"/jb_*.h; do
     case ${f##*/} in
     *_win32.c) ;;
     *_gba.c) ;;
-    jb_embed.c|jb_embed_data.c) ;;
+    jb_embed.c|jb_embed_data.c|jb_assets_rom.c|jb_assets_rom_data.c|jb_tables_rom.c) ;;
     *) cp "$f" "$app/jni/src/" ;;
     esac
 done
 cp "$root/android/Android.mk" "$app/jni/src/Android.mk"
 cp "$root/android/AndroidManifest.xml" "$app/src/main/AndroidManifest.xml"
 cp "$root/android/strings.xml" "$app/src/main/res/values/strings.xml"
+
+if [ "${JUMPYBALL_MULTIPLAYER:-0}" = 1 ]; then
+    mkdir -p "$app/jni/src/multiplayer"
+    cp "$root"/multiplayer/jb_net* "$app/jni/src/multiplayer/"
+    sed -i '/<uses-feature android:glEsVersion/i\    <uses-permission android:name="android.permission.INTERNET" />' "$app/src/main/AndroidManifest.xml"
+    sed -i 's/>JumpyBall</>JumpyBall Multiplayer</' "$app/src/main/res/values/strings.xml"
+fi
 
 assets=$app/src/main/assets
 mkdir -p "$assets"
@@ -77,4 +90,4 @@ if [ -n "$ndk" ] && ! grep -q ndkPath "$app/build.gradle"; then
 fi
 
 echo "android project ready in $work"
-echo "build it with: cd build-android && ./gradlew assembleDebug"
+echo "build it with: cd $work && ./gradlew assembleDebug"

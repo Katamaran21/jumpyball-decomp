@@ -40,7 +40,8 @@ enum {
     JB_MENU_NONE,
     JB_MENU_PLAY,
     JB_MENU_QUIT,
-    JB_MENU_KEYCONFIG
+    JB_MENU_KEYCONFIG,
+    JB_MENU_ONLINE
 };
 
 /* JumpyBall.exe Screen_Set 0x00013678 stores a to g_screen and b to
@@ -48,6 +49,7 @@ enum {
 void Menu_ScreenSet(jb_menu *m, int screen_id, int index);
 
 /* JumpyBall.exe Menu_DrawFrame 0x0001a7d0. */
+void Menu_DrawChrome(const jb_menu *menu);
 void Menu_DrawFrame(const jb_menu *m);
 
 /* JumpyBall.exe WndProc 0x0001fd2c, the g_appMode == 1 key branch. */

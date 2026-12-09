@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta http-equiv="Content-Type" content="text/html; charset=utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>JumpyBall — Kindle</title>
+<style type="text/css">
+body { margin: 0; color: #111; background: #fff; font: 16px/1.35 Arial, sans-serif; }
+#game { max-width: 540px; margin: 0 auto; padding: 8px 12px; }
+h1 { margin: 0 0 3px; font-size: 27px; }
+.edition { float: right; padding-top: 7px; font-size: 14px; font-weight: normal; }
+#info { margin: 0 0 6px; font-weight: bold; }
+#view { position: relative; overflow: hidden; height: 278px; border: 2px solid #111; }
+#horizon { position: absolute; left: 0; right: 0; top: 27px; border-top: 1px solid #aaa; }
+.tile, .dot, .target, #ball { position: absolute; }
+.stone { background: #8a8a8a; }
+.light { background: #bdbdbd; }
+.checkpoint { background: #111; }
+.finish { background: #222; }
+.dot { width: 3px; height: 3px; background: #333; }
+.target { width: 7px; height: 7px; border: 2px solid #111; background: #fff; }
+#ball { z-index: 1; visibility: hidden; }
+#status { min-height: 2.7em; margin: 7px 0 4px; }
+.pad { width: 100%; table-layout: fixed; border-spacing: 4px; margin: 0 0 5px; }
+td { padding: 0; }
+a { color: #111; }
+.pad a { display: block; padding: 7px 2px; border: 2px solid #111; text-align: center; font-weight: bold; }
+a:focus, a:hover { color: #fff; background: #111; }
+.levels { padding: 6px 0; margin: 0; border-top: 1px solid #111; }
+.levels a { display: inline-block; padding: 4px 6px; }
+.help { font-size: 14px; margin: 3px 0; }
+</style>
+</head>
+<body>
+<div id="game">
+  <h1>JumpyBall <span class="edition">Kindle Edition</span></h1>
+  <p id="info">Пошаговая игра</p>
+  <div id="view">
+    <div id="horizon"></div>
+    <div id="track"></div>
+    <img id="ball" width="28" height="28" alt="" src="data:image/png;base64,@@BALL@@">
+  </div>
+  <p id="status">Для игры включите JavaScript в настройках браузера.</p>
+  <table class="pad" role="presentation">
+    <tr><td><a id="forward" href="#game">Вперёд</a></td><td><a id="jump" href="#game">Прыжок</a></td></tr>
+    <tr><td><a id="left" href="#game">&larr; Влево</a></td><td><a id="right" href="#game">Вправо &rarr;</a></td></tr>
+  </table>
+  <p class="levels">Трасса: <a id="level1" href="#game">1. Лёд</a> <a id="level2" href="#game">2. Пустыня</a> <a id="level3" href="#game">3. Трава</a> <a id="restart" href="#game">Заново</a></p>
+  <p class="help">Крестовиной выберите ссылку, центральной кнопкой нажмите её. Прыжок: выберите полосу и подтвердите посадку.</p>
+</div>
+<script type="text/javascript">
+@@GAME@@
+</script>
+<script type="text/javascript">
+JumpyBall.mount(@@TRACKS@@);
+</script>
+</body>
+</html>

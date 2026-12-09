@@ -4,7 +4,13 @@
 #include "jb_mod.h"
 #include "jb_mod_priv.h"
 
+#ifdef JB_BACKEND_GBA
+/* IWRAM (32 KB) cannot hold the ~26 KB mixer state alongside .bss/.data/stack;
+   put it in EWRAM. Mod_Init initializes it, and the gba crt0 zero-fills .sbss. */
+mod_state jb_M __attribute__((section(".sbss")));
+#else
 mod_state jb_M;
+#endif
 
 static int BeU16(const unsigned char *p)
 {
@@ -100,8 +106,10 @@ void Mod_MasterVolume(int volume)
 void Mod_Stop(void)
 {
     jb_M.playing = 0;
-    free(jb_M.file);
+    if (jb_M.file != NULL)
+        free(jb_M.file);
     jb_M.file = 0;
+    jb_M.order = 0;
     jb_M.pat  = 0;
 }
 
@@ -147,7 +155,7 @@ static void Tick(void)
 }
 
 /* jumpyball hss.dll hssSpeaker::playMusic 0x00103f1c */
-static void LoadSamples(unsigned char *data, int size, unsigned char *sampbase)
+static void LoadSamples(const unsigned char *data, int size, const unsigned char *sampbase)
 {
     unsigned int running = 0;
     int i;
@@ -172,24 +180,23 @@ static void LoadSamples(unsigned char *data, int size, unsigned char *sampbase)
 
 /* jumpyball hss.dll hssSpeaker::playMusic 0x00103f1c */
 /* jumpyball hss.dll hssMusic_setVolume 0x00106228 */
-int Mod_Play(unsigned char *data, int size, int volume, int loop)
+int Mod_PlayStatic(const unsigned char *data, int size, int volume, int loop)
 {
     int chans, songlen, numpat, i;
-    unsigned char *sampbase;
+    const unsigned char *sampbase;
 
     Mod_Stop();
-    if (data == 0) return 0;
-    if (size < 0x43c) { free(data); return 0; }
+    if (data == 0 || size < 0x43c) return 0;
     chans = TranslateSign(data + 0x438);
-    if (chans < 1 || chans > 0x20) { free(data); return 0; }
+    if (chans < 1 || chans > 0x20) return 0;
     songlen = data[0x3b6];
-    if (songlen < 1 || songlen > 0x80) { free(data); return 0; }
+    if (songlen < 1 || songlen > 0x80) return 0;
     numpat = 0;
     for (i = 0; i < songlen; i++)
         if (data[MOD_ORDER_OFS + i] > numpat) numpat = data[MOD_ORDER_OFS + i];
     numpat++;
+    if (numpat * chans * 0x100 > size - 0x43c) return 0;
     sampbase = data + 0x43c + numpat * chans * 0x100;
-    if (sampbase > data + size) { free(data); return 0; }
 
     memset(jb_M.tr, 0, sizeof jb_M.tr);
     memset(jb_M.smp, 0, sizeof jb_M.smp);
@@ -197,7 +204,7 @@ int Mod_Play(unsigned char *data, int size, int volume, int loop)
     memset(jb_M.loopstart, 0, sizeof jb_M.loopstart);
     LoadSamples(data, size, sampbase);
 
-    jb_M.file      = data;
+    jb_M.order     = data + MOD_ORDER_OFS;
     jb_M.pat       = data + 0x43c;
     jb_M.chans     = chans;
     jb_M.songlen   = songlen;
@@ -205,7 +212,7 @@ int Mod_Play(unsigned char *data, int size, int volume, int loop)
     if (jb_M.restart == 0x7f || jb_M.restart >= songlen) jb_M.restart = 0;
     jb_M.orderidx  = 0;
     jb_M.cellofs   = 0;
-    jb_M.patno     = data[MOD_ORDER_OFS];
+    jb_M.patno     = jb_M.order[0];
     jb_M.speed     = 6;
     jb_M.tick      = 6;
     jb_M.tickhz    = 0x32;
@@ -218,6 +225,16 @@ int Mod_Play(unsigned char *data, int size, int volume, int loop)
     jb_M.volbase   = (jb_M.mastervol * jb_M.trackvol) >> 6;
     Mod_SetTempo();
     jb_M.playing   = 1;
+    return 1;
+}
+
+int Mod_Play(unsigned char *data, int size, int volume, int loop)
+{
+    if (!Mod_PlayStatic(data, size, volume, loop)) {
+        free(data);
+        return 0;
+    }
+    jb_M.file = data;
     return 1;
 }
 

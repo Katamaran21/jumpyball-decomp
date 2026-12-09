@@ -13,9 +13,14 @@
 #include "jb_track.h"
 #include "jb_trackrow.h"
 
-#if !defined(JB_BACKEND_WIN32) && !defined(JB_BACKEND_GBA)
-/* SDL2 renames main to SDL_main on Windows and Android.  The native Win32 and
-   GBA backends link no SDL at all and need no shim. */
+#ifdef JB_MULTIPLAYER
+#include "multiplayer/jb_net.h"
+#define JB_ONLINE_FRAME_MS 16u
+#endif
+
+#if !defined(JB_BACKEND_WIN32) && !defined(JB_BACKEND_GBA) && \
+    !defined(JB_BACKEND_NDS) && !defined(JB_BACKEND_32X) && !defined(JB_BACKEND_N64)
+/* SDL2 renames main to SDL_main on Windows and Android. */
 #include <SDL_main.h>
 #endif
 #ifdef __EMSCRIPTEN__
@@ -26,6 +31,50 @@
 #include <string.h>
 
 #define JB_MSG_MAX 2048
+
+/* JumpyBall.exe Game_Init 0x000113bc drives the perspective scroller from
+   g_viewBottom upward (Track_DrawFrame) and pins the ball JB_BALL_Y_BIAS above
+   it (jb_ball.c BaseY), both independent of g_viewH, so the native 240x320
+   layout with g_viewBottom cropped to the 160-line GBA panel is an exact
+   viewport crop - full 240 width, native tile_size, present 1:1 (no /2
+   overdraw), only the far distance clipped off the top. */
+#if defined(JB_BACKEND_32X)
+#define JB_GAME_VIEW_W        JB_32X_VIEW_WIDTH
+#define JB_GAME_VIEW_H        Platform_DisplayHeight()
+#define JB_GAME_VIEW_CENTER_X (JB_GAME_VIEW_W / 2)
+#define JB_GAME_TILE_SIZE     JB_TILE_SIZE
+#define JB_GAME_LAYOUT_MODE   JB_LAYOUT_240x320
+#define JB_GAME_PRESENT_SCALE 1
+#elif defined(JB_BACKEND_GBA)
+#define JB_GAME_VIEW_W        JB_VIEW_W
+#define JB_GAME_VIEW_H        160
+#define JB_GAME_VIEW_CENTER_X JB_VIEW_CENTER_X
+#define JB_GAME_TILE_SIZE     JB_TILE_SIZE
+#define JB_GAME_LAYOUT_MODE   JB_LAYOUT_240x320
+#define JB_GAME_PRESENT_SCALE 1
+#else
+#define JB_GAME_VIEW_W        JB_VIEW_W
+#define JB_GAME_VIEW_H        JB_VIEW_H
+#define JB_GAME_VIEW_CENTER_X JB_VIEW_CENTER_X
+#define JB_GAME_TILE_SIZE     JB_TILE_SIZE
+#define JB_GAME_LAYOUT_MODE   JB_LAYOUT_240x320
+#define JB_GAME_PRESENT_SCALE 1
+#endif
+
+/* The GBA JB_MENU_HALF build composites the menu at 120x160 - the 240x320
+   menu view scaled by exactly 1/2 - so Platform_Present ships it 1:1 with no
+   downsample; every other build keeps the 240x320 view and the /2 present. */
+#ifdef JB_MENU_HALF
+#define JB_MENU_VIEW_W        120
+#define JB_MENU_VIEW_H        160
+#define JB_MENU_VIEW_CENTER_X 60
+#define JB_MENU_PRESENT_SCALE 1
+#else
+#define JB_MENU_VIEW_W        JB_VIEW_W
+#define JB_MENU_VIEW_H        JB_VIEW_H
+#define JB_MENU_VIEW_CENTER_X JB_VIEW_CENTER_X
+#define JB_MENU_PRESENT_SCALE 2
+#endif
 
 /* JumpyBall.exe Player_Respawn 0x00012f18 stores 0x32 zero words at g_rowShift
    0x00061930, and Level_Begin 0x0001376c refills it from g_rowShiftSrc
@@ -49,6 +98,10 @@ static jb_surface     *jb_back;
 static unsigned        jb_prev_ticks;
 static const char     *jb_dump_path;
 static int             jb_should_quit;
+#ifdef JB_MULTIPLAYER
+static int             jb_online;
+static uint32_t        jb_online_round;
+#endif
 
 /* JumpyBall.exe Game_Init 0x000113bc leaves g_appMode 0x00064a24 at 1 through
    the first Screen_Set 0x00013678. */
@@ -59,15 +112,16 @@ static int jb_mode = JB_MODE_MENU;
 static void Timer_DrawHud(const jb_surface *dst, int cam_row, int r, int g, int b)
 {
     Text_DrawNumber(dst, 5, 5, cam_row, 0, 3, r, g, b);
-    Text_DrawNumber(dst, JB_VIEW_W - 0x39, 5, jb_stg.time_min, 2, 2, r, g, b);
-    Text_DrawCentered(dst, JB_VIEW_W - 0x34, 5, ":", 1, r, g, b);
-    Text_DrawNumber(dst, JB_VIEW_W - 0x2f, 5, jb_stg.time_sec, 0, 2, r, g, b);
+    Text_DrawNumber(dst, JB_GAME_VIEW_W - 0x39, 5, jb_stg.time_min, 2, 2, r, g, b);
+    Text_DrawCentered(dst, JB_GAME_VIEW_W - 0x34, 5, ":", 1, r, g, b);
+    Text_DrawNumber(dst, JB_GAME_VIEW_W - 0x2f, 5, jb_stg.time_sec, 0, 2, r, g, b);
 }
 
 /* JumpyBall.exe Track_DrawFrame 0x0001dd54 at 0x0001e858 selects the row
    drawer from g_theme 0x00064944: 0 TrackRow_DrawIce 0x00016e98,
    1 TrackRow_DrawDesert 0x00015b80, 2 TrackRow_DrawForest 0x00017ad4,
    3 TrackRow_DrawSky 0x000167bc, 4 TrackRow_DrawGrass 0x00019198. */
+#ifndef JB_NATIVE_3D
 static void DrawRow(const jb_track_row *row, void *user)
 {
     const jb_trackrow_ctx *ctx = (const jb_trackrow_ctx *)user;
@@ -91,6 +145,8 @@ static void DrawRow(const jb_track_row *row, void *user)
     }
 }
 
+#endif
+
 /* JumpyBall.exe Level_Begin 0x0001376c fills g_backdrop 0x00061b28 from the
    theme bitmap, and the menu confirm at 0x00021b04 calls Player_Respawn
    0x00012f18 straight after it. */
@@ -113,6 +169,71 @@ static void BeginLevel(int level, unsigned ticks)
     jb_ball_st.hud_g   = jb_stg.hud_g;
     jb_ball_st.hud_b   = jb_stg.hud_b;
 }
+
+#ifdef JB_MULTIPLAYER
+static void JoinMultiplayer(const char *endpoint)
+{
+    jb_online = Net_Connect(endpoint);
+    jb_online_round = 0;
+    if (!jb_online)
+        Platform_ShowError("JumpyBall Multiplayer", Net_Error());
+    jb_prev_ticks = Platform_Ticks();
+}
+
+static void LeaveMultiplayer(const char *error)
+{
+    Net_Close();
+    jb_online = 0;
+    jb_mode = JB_MODE_MENU;
+    Menu_ScreenSet(&jb_m, JB_SCREEN_MAIN, 0);
+    Audio_MusicPlay(JB_MUS_MENU);
+    if (error)
+        Platform_ShowError("JumpyBall Multiplayer", error);
+    jb_prev_ticks = Platform_Ticks();
+}
+
+static void PumpMultiplayer(unsigned ticks)
+{
+    const jb_net_room *room;
+    int key, new_race = 0;
+
+    if (!Net_Pump(ticks, jb_online_round, jb_mode == JB_MODE_GAME ? &jb_pl : NULL)) {
+        LeaveMultiplayer(Net_Error());
+        return;
+    }
+    room = Net_Room();
+    if (room->slot >= 0 && room->phase == JB_NET_RACE && (room->peers[room->slot].flags & JB_NET_ACTIVE)) {
+        if (jb_mode != JB_MODE_GAME || jb_online_round != room->round) {
+            jb_mode = JB_MODE_GAME;
+            jb_pl.auto_jump = jb_m.auto_jump;
+            jb_online_round = room->round;
+            BeginLevel(room->level, ticks);
+            new_race = 1;
+        }
+    } else if (jb_mode == JB_MODE_GAME) {
+        jb_mode = JB_MODE_MENU;
+        Audio_MusicPlay(JB_MUS_MENU);
+    }
+
+    for (key = 0; key < JB_KEY_COUNT; key++) {
+        int held = !!Platform_KeyDown(key);
+        int changed = held != jb_key_prev[key];
+
+        jb_key_prev[key] = held;
+        if (key == JB_KEY_MENU) {
+            if (held && changed) {
+                LeaveMultiplayer(NULL);
+                return;
+            }
+        } else if (jb_mode == JB_MODE_GAME && (changed || new_race)) {
+            if (held)
+                Player_KeyDown(&jb_pl, key);
+            else
+                Player_KeyUp(&jb_pl, key);
+        }
+    }
+}
+#endif
 
 /* JumpyBall.exe WndProc 0x0001fd2c dispatches the key on g_appMode 0x00064a24,
    and the g_appMode != 1 branch answers g_keyMenu with
@@ -177,6 +298,11 @@ static void Frame(void)
 
     /* jumpyball JumpyBall.exe WndProc 0x0001fd2c tests g_inKeyConfig before
        the g_appMode dispatch and returns straight after the wizard store. */
+#ifdef JB_MULTIPLAYER
+    if (jb_online)
+        PumpMultiplayer(ticks);
+    else
+#endif
     if (jb_kc.active) {
         int code;
 
@@ -191,6 +317,12 @@ static void Frame(void)
         }
     } else {
         act = PumpKeys();
+#ifdef JB_MULTIPLAYER
+        if (act == JB_MENU_ONLINE) {
+            JoinMultiplayer(JB_NET_PUBLIC_SERVER);
+            ticks = jb_prev_ticks;
+        }
+#endif
         if (act == JB_MENU_QUIT) {
             jb_should_quit = 1;
             return;
@@ -207,12 +339,38 @@ static void Frame(void)
     }
     /* JB_FRAME_BODY_TAIL */
     if (jb_mode == JB_MODE_GAME) {
-        Stage_Step(&jb_stg, ticks);
+        int physics, single_player = 1;
+
+#ifdef JB_MULTIPLAYER
+        if (jb_online) {
+            unsigned clock = Net_Room()->clock_ms;
+
+            jb_stg.time_min = (int)(clock / 60000u);
+            jb_stg.time_sec = (int)(clock / 1000u % 60u);
+            jb_stg.anim_ms = clock;
+            single_player = 0;
+            physics = !Stage_Cleared(&jb_stg, jb_pl.cam_row);
+            if (dt > 0.05f)
+                dt = 0.05f;
+        } else
+#endif
+        {
+            Stage_Step(&jb_stg, ticks);
+            physics = !Stage_Frozen(&jb_stg);
+        }
 
         /* JumpyBall.exe WndProc 0x00020934 "cmp r0,#0x0" with blt jumps to
            LAB_00020940 Game_DrawFrame, skipping input, physics and the
            camera while g_timeSec 0x00064a44 is negative. */
-        if (!Stage_Frozen(&jb_stg)) {
+        if (physics) {
+#ifdef JB_BACKEND_32X
+            float step = 1.0f / 50.0f;
+
+            while (dt > step) {
+                Player_Step(&jb_pl, step);
+                dt -= step;
+            }
+#endif
             Player_Step(&jb_pl, dt);
             if (jb_pl.landed) {
                 jb_pl.landed = 0;
@@ -223,7 +381,7 @@ static void Frame(void)
         /* JumpyBall.exe WndProc 0x00020920 "cmp r0,#0x3fe" with bgt sleeps
            1000 ms, raises g_maxLevelUnlocked to g_menuIndex + 1 and calls
            Screen_Set 0x00013678 with 1 and g_menuIndex + 1. */
-        if (Stage_Cleared(&jb_stg, jb_pl.cam_row)) {
+        if (single_player && Stage_Cleared(&jb_stg, jb_pl.cam_row)) {
             int next = jb_stg.level + 1;
 
             Platform_Delay(JB_LEVEL_CLEAR_PAUSE_MS);
@@ -237,11 +395,31 @@ static void Frame(void)
         }
     }
 
+#if defined(JB_BACKEND_GBA) || defined(JB_BACKEND_NDS) || defined(JB_BACKEND_32X)
+    if (jb_kc.active || jb_mode == JB_MODE_MENU)
+        Platform_SetPresentView(JB_MENU_VIEW_W, JB_MENU_VIEW_H,
+                                JB_MENU_PRESENT_SCALE);
+    else
+        Platform_SetPresentView(JB_GAME_VIEW_W, jb_ctx.view_bottom,
+                                JB_GAME_PRESENT_SCALE);
+#endif
+
+#ifdef JB_NATIVE_3D
+    Platform_SetScene(NULL, 0);
+#endif
+#ifdef JB_MULTIPLAYER
+    if (jb_online && (jb_mode == JB_MODE_MENU || Stage_Cleared(&jb_stg, jb_pl.cam_row))) {
+        Net_DrawLobby(&jb_m, jb_mode == JB_MODE_GAME);
+    } else
+#endif
     if (jb_kc.active) {
         KeyConfig_DrawFrame(&jb_kc);
     } else if (jb_mode == JB_MODE_MENU) {
         Menu_DrawFrame(&jb_m);
     } else {
+        const jb_sprite *backdrop = jb_stg.backdrop_res == JB_RES_BACKDROP_DESERT
+                                    ? &jb_a.backdrop_desert : &jb_a.backdrop_ice;
+
         jb_st.cam_row       = jb_pl.cam_row;
         jb_st.cam_pixel_ofs = jb_pl.cam_pixel_ofs;
         jb_st.ball_prev_x   = jb_pl.ball_prev_x;
@@ -251,23 +429,47 @@ static void Frame(void)
         /* JumpyBall.exe Level_Begin 0x0001376c fills g_backdrop 0x00061b28
            with Blit_NoKey 0x00023a3c of g_viewW x g_viewH from the theme
            bitmap LoadBitmapW picked for g_theme 0x00064944. */
-        Blit_NoKey(jb_back, 0, 0, JB_VIEW_W, JB_VIEW_H,
-                   (jb_stg.backdrop_res == JB_RES_BACKDROP_DESERT)
-                       ? &jb_a.backdrop_desert : &jb_a.backdrop_ice, 0, 0);
+        Blit_NoKey(jb_back, 0, 0, JB_GAME_VIEW_W, jb_ctx.view_bottom, backdrop, 0, 0);
 
+#ifdef JB_NATIVE_3D
+        if (backdrop->h < jb_ctx.view_bottom) {
+            size_t stride = (size_t)jb_back->y_pitch;
+
+            memset(jb_back->pixels + backdrop->h * stride, 0,
+                   (jb_ctx.view_bottom - backdrop->h) * stride * sizeof(*jb_back->pixels));
+        }
+        Platform_SetScene(&jb_pl, jb_stg.theme);
+#else
         Track_DrawFrame(&jb_st, DrawRow, &jb_ctx);
 
+#ifdef JB_MULTIPLAYER
+        if (jb_online)
+            Net_DrawRacers(&jb_st, &jb_pl, &jb_ball_st, ticks);
+#endif
         jb_ball_st.ball_y     = jb_pl.ball_y;
         jb_ball_st.ball_vel_z = jb_pl.vel_z;
         jb_ball_st.ball_spin  = jb_pl.spin;
         Ball_DrawFrame(&jb_ball_st);
+#endif
         if (jb_ball_st.layout_mode == JB_LAYOUT_240x320)
             Timer_DrawHud(jb_back, jb_pl.cam_row, jb_ball_st.hud_r,
                           jb_ball_st.hud_g, jb_ball_st.hud_b);
+#ifdef JB_MULTIPLAYER
+        if (jb_online)
+            Net_DrawStatus(jb_back, &jb_pl);
+#endif
     }
 
     Platform_Present();
 
+#ifdef JB_MULTIPLAYER
+    if (jb_online) {
+        unsigned frame_ms = Platform_Ticks() - ticks;
+
+        if (frame_ms < JB_ONLINE_FRAME_MS)
+            Platform_Delay(JB_ONLINE_FRAME_MS - frame_ms);
+    }
+#endif
     if (jb_dump_path && ticks > 1500u) {
         FILE *fp = fopen(jb_dump_path, "wb");
 
@@ -289,8 +491,17 @@ int main(int argc, char **argv)
     int         start_screen = JB_SCREEN_MAIN;
     int         start_index = 0;
     int         i;
+#ifdef JB_MULTIPLAYER
+    const char *endpoint = NULL;
+#endif
 
     for (i = 1; i < argc; i++) {
+#ifdef JB_MULTIPLAYER
+        if (!strncmp(argv[i], "--connect=", 10)) {
+            endpoint = argv[i] + 10;
+            continue;
+        }
+#endif
         if (!strncmp(argv[i], "--level=", 8))
             start_level = atoi(argv[i] + 8);
         else if (!strncmp(argv[i], "--screen=", 9))
@@ -318,6 +529,7 @@ int main(int argc, char **argv)
     }
     back = Platform_BackBuffer();
 
+
     if (!Assets_Init()) {
         char msg[JB_MSG_MAX];
         /* Windows CE has no process environment, so pointing the player at
@@ -343,17 +555,20 @@ int main(int argc, char **argv)
        before the first Screen_Set 0x00013678. */
     Audio_Init();
 
+
     /* JumpyBall.exe Game_Init 0x000113bc builds g_rowProjOfs 0x00061438 and
        g_texVStep 0x00035238 before the first Track_DrawFrame 0x0001dd54. */
     Gfx_BuildScaleTables();
     Track_BuildProjTables();
     Gfx_BuildTexVStep();
 
+
     if (!AppAssets_Load(back)) {
         AppAssets_Free();
         Platform_Shutdown();
         return 1;
     }
+
 
     /* JumpyBall.exe Game_Init 0x000113bc calls Font_Load 0x0001f4d8 before the
        first Screen_Set 0x00013678. */
@@ -369,6 +584,7 @@ int main(int argc, char **argv)
         Platform_Shutdown();
         return 1;
     }
+
 
     jb_ctx.screen      = back;
     jb_ctx.tex_water_h = &jb_a.tex_water_h;
@@ -386,16 +602,17 @@ int main(int argc, char **argv)
        Color_Pack16If16bpp(g_screen 0x00061b10, 0x800080), and
        TrackRow_DrawGrass 0x00019198 passes it as the blit colour key. */
     jb_ctx.sign_key    = Color_Pack16If16bpp(back, 0x00800080u);
-    jb_ctx.view_w      = JB_VIEW_W;
-    jb_ctx.view_bottom = JB_VIEW_BOTTOM;
-    jb_ctx.layout_mode = JB_LAYOUT_240x320;
+    jb_ctx.view_w      = JB_GAME_VIEW_W;
+    jb_ctx.view_bottom = JB_GAME_VIEW_H;
+    jb_ctx.layout_mode = JB_GAME_LAYOUT_MODE;
     jb_ctx.map_cols    = JB_MAP_COLS;
 
     jb_st.row_shift     = jb_row_shift;
     jb_st.tile_grid     = jb_tile_grid;
     jb_st.map_cols      = JB_MAP_COLS;
-    jb_st.view_center_x = JB_VIEW_CENTER_X;
-    jb_st.tile_size     = JB_TILE_SIZE;
+    jb_st.view_center_x = JB_GAME_VIEW_CENTER_X;
+    jb_st.tile_size     = JB_GAME_TILE_SIZE;
+    jb_st.view_bottom   = jb_ctx.view_bottom;
     jb_st.ball_prev_x   = 0.0f;
 
     /* JumpyBall.exe .data g_autoJump 0x00026430 1, g_mapCols 0x0002628c 0x10,
@@ -418,9 +635,9 @@ int main(int argc, char **argv)
     jb_ball_st.hud_r           = 0;
     jb_ball_st.hud_g           = 0;
     jb_ball_st.hud_b           = 0;
-    jb_ball_st.layout_mode     = JB_LAYOUT_240x320;
-    jb_ball_st.view_bottom     = JB_VIEW_BOTTOM;
-    jb_ball_st.view_center_x   = JB_VIEW_CENTER_X;
+    jb_ball_st.layout_mode     = JB_GAME_LAYOUT_MODE;
+    jb_ball_st.view_bottom     = jb_ctx.view_bottom;
+    jb_ball_st.view_center_x   = JB_GAME_VIEW_CENTER_X;
 
     jb_m.screen        = back;
     jb_m.backdrop      = &jb_a.backdrop_menu;
@@ -431,9 +648,9 @@ int main(int argc, char **argv)
     jb_m.button_wide   = &jb_a.button_wide;
     jb_m.logo_small    = &jb_a.logo_small;
     jb_m.key           = jb_ctx.sign_key;
-    jb_m.view_w        = JB_VIEW_W;
-    jb_m.view_h        = JB_VIEW_H;
-    jb_m.view_center_x = JB_VIEW_CENTER_X;
+    jb_m.view_w        = JB_MENU_VIEW_W;
+    jb_m.view_h        = JB_MENU_VIEW_H;
+    jb_m.view_center_x = JB_MENU_VIEW_CENTER_X;
     jb_m.layout_mode   = JB_LAYOUT_240x320;
     jb_m.max_unlocked  = jb_stg.max_unlocked;
     jb_m.auto_jump     = jb_pl.auto_jump;
@@ -441,15 +658,22 @@ int main(int argc, char **argv)
     jb_kc.screen        = back;
     jb_kc.panel         = &jb_a.keyconfig_panel;
     jb_kc.key           = jb_ctx.sign_key;
-    jb_kc.view_w        = JB_VIEW_W;
-    jb_kc.view_h        = JB_VIEW_H;
-    jb_kc.view_center_x = JB_VIEW_CENTER_X;
+    jb_kc.view_w        = JB_MENU_VIEW_W;
+    jb_kc.view_h        = JB_MENU_VIEW_H;
+    jb_kc.view_center_x = JB_MENU_VIEW_CENTER_X;
     jb_kc.active        = 0;
     jb_kc.step          = 0;
     KeyConfig_Load();
 
     jb_back       = back;
     jb_dump_path  = dump_path;
+#ifdef JB_MULTIPLAYER
+    if (endpoint) {
+        JoinMultiplayer(endpoint);
+        if (jb_online)
+            start_level = -1;
+    }
+#endif
     jb_prev_ticks = Platform_Ticks();
     if (start_level >= 0) {
         jb_mode = JB_MODE_GAME;
@@ -467,6 +691,9 @@ int main(int argc, char **argv)
 #else
     while (!jb_should_quit)
         Frame();
+#endif
+#ifdef JB_MULTIPLAYER
+    Net_Close();
 #endif
     AppAssets_Free();
     Platform_Shutdown();

@@ -1,0 +1,122 @@
+name: ports
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CMAKE_POLICY_VERSION_MINIMUM: "3.5"
+
+jobs:
+  desktop:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            target: x86_64-unknown-linux-gnu
+            platform: linux-x86_64
+          - runner: ubuntu-24.04-arm
+            target: aarch64-unknown-linux-gnu
+            platform: linux-arm64
+          - runner: windows-latest
+            target: x86_64-pc-windows-msvc
+            platform: windows-x64
+          - runner: windows-11-arm
+            target: aarch64-pc-windows-msvc
+            platform: windows-arm64
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@1.90.0
+        with:
+          targets: ${{ matrix.target }}
+      - if: runner.os == 'Linux'
+        name: Install SDL build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libasound2-dev libpulse-dev libwayland-dev libx11-dev \
+            libxcursor-dev libxext-dev libxi-dev libxinerama-dev libxkbcommon-dev libxrandr-dev libxss-dev
+      - name: Build and test the remake
+        run: |
+          cargo test --manifest-path rust/Cargo.toml --locked --release -p jumpyball-3d --target ${{ matrix.target }}
+          cargo build --manifest-path rust/Cargo.toml --locked --release -p jumpyball-3d --target ${{ matrix.target }}
+      - name: Check the software renderer
+        shell: bash
+        env:
+          SDL_VIDEODRIVER: dummy
+          SDL_AUDIODRIVER: dummy
+        run: |
+          bin=rust/target/${{ matrix.target }}/release/jumpyball-3d
+          if [ "$RUNNER_OS" = Windows ]; then bin=$bin.exe; fi
+          "$bin" --software --level 1 --screenshot frame.bmp
+          python -c 'import struct; data = open("frame.bmp", "rb").read(); assert data[:2] == b"BM" and struct.unpack_from("<ii", data, 18) == (240, 320)'
+      - if: runner.os == 'Linux'
+        name: Package Linux binary
+        run: |
+          mkdir -p package
+          tar -czf package/jumpyball-3d-${{ matrix.platform }}.tar.gz \
+            -C rust/target/${{ matrix.target }}/release jumpyball-3d
+      - if: runner.os == 'Windows'
+        name: Package Windows binary
+        run: |
+          New-Item -ItemType Directory -Force package | Out-Null
+          Compress-Archive -LiteralPath rust/target/${{ matrix.target }}/release/jumpyball-3d.exe `
+            -DestinationPath package/jumpyball-3d-${{ matrix.platform }}.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: jumpyball-3d-${{ matrix.platform }}
+          path: package/*
+          if-no-files-found: error
+
+  web:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@1.90.0
+        with:
+          targets: wasm32-unknown-unknown
+      - name: Build and verify the Wasm remake
+        run: |
+          sh tools/build_web_3d.sh
+          node --test web/test.mjs
+          python3 -m zipfile -c jumpyball-3d-web.zip dist/web/*
+      - uses: actions/upload-artifact@v4
+        with:
+          name: jumpyball-3d-web
+          path: jumpyball-3d-web.zip
+          if-no-files-found: error
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platforms;android-35 build-tools;35.0.0'
+      - name: Package the offline Android APK
+        run: |
+          JB_WEB_DIR="$PWD/dist/web" sh tools/build_android_3d.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: jumpyball-3d-android
+          path: dist/jumpyball-3d-android.apk
+          if-no-files-found: error
+
+  kindle:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          python3 tools/build_kindle.py
+          node --test kindle/test.js
+          python3 -m zipfile -c jumpyball-kindle.zip dist/kindle/index.html
+      - uses: actions/upload-artifact@v4
+        with:
+          name: jumpyball-kindle
+          path: jumpyball-kindle.zip
+          if-no-files-found: error

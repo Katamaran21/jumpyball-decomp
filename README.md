@@ -9,6 +9,40 @@
 ассеты (`BITMAP`, `Sounds`, `Musics`), без бинарников и декомпилированных
 исходников.
 
+## Готовые сборки
+
+### Мультиплеер
+
+Классические сетевые гонки доступны в [предрелизе 1.4.1](https://github.com/Katamaran21/jumpyball-decomp/releases/tag/v1.4.1-multiplayer),
+а не в релизе с отметкой Latest. Скачайте клиент для своей платформы:
+
+| Платформа | Скачать | Что нужно для запуска |
+| --- | --- | --- |
+| Windows x64 | [ZIP](https://github.com/Katamaran21/jumpyball-decomp/releases/download/v1.4.1-multiplayer/jumpyball-multiplayer-windows-x64.zip) | Распаковать и открыть `jumpyball-windows-multiplayer.exe`. В архиве также есть сервер. |
+| Windows ARM64 | [ZIP](https://github.com/Katamaran21/jumpyball-decomp/releases/download/v1.4.1-multiplayer/jumpyball-multiplayer-windows-arm64.zip) | Распаковать и открыть `jumpyball-windows-multiplayer.exe`. |
+| Linux x64 | [tar.gz](https://github.com/Katamaran21/jumpyball-decomp/releases/download/v1.4.1-multiplayer/jumpyball-multiplayer-linux-x86_64.tar.gz) | Распаковать и запустить `./jumpyball-multiplayer`. Нужен SDL2. |
+| Linux ARM64 | [tar.gz](https://github.com/Katamaran21/jumpyball-decomp/releases/download/v1.4.1-multiplayer/jumpyball-multiplayer-linux-arm64.tar.gz) | Распаковать и запустить `./jumpyball-multiplayer`. Нужен SDL2. |
+| Android 5.0+ | [APK](https://github.com/Katamaran21/jumpyball-decomp/releases/download/v1.4.1-multiplayer/jumpyball-multiplayer-android.apk) | Установить отдельное приложение **JumpyBall Multiplayer**. |
+
+Выберите **Online** в главном меню, чтобы войти в публичную комнату по UDP.
+Игрокам не нужно устанавливать Playit или запускать сервер. См. [подключение и настройку сервера](#сетевые-гонки).
+
+### Консольные и 3D-порты
+
+[Релиз портов](https://github.com/Katamaran21/jumpyball-decomp/releases/tag/v1.3-ports)
+содержит ROM для консолей, JumpyBall 3D для Windows, Linux, Android и браузера,
+а также HTML-версию для Kindle 4. Инструкции для классической и 3D-версии
+на Rust находятся в [rust/README.md](rust/README.md).
+
+| Платформа | ROM | Запуск |
+| --- | --- | --- |
+| Game Boy Advance | [jumpyball.gba](https://github.com/Katamaran21/jumpyball-decomp/releases/download/v1.3-ports/jumpyball.gba) | mGBA, игра 240×160 |
+| Sega 32X | [jumpyball.32x](https://github.com/Katamaran21/jumpyball-decomp/releases/download/v1.3-ports/jumpyball.32x) | ares или PicoDrive, 320×240 PAL / 320×224 NTSC |
+| Nintendo DS | [Обычная](https://github.com/Katamaran21/jumpyball-decomp/releases/download/v1.3-ports/jumpyball.nds) / [3D](https://github.com/Katamaran21/jumpyball-decomp/releases/download/v1.3-ports/jumpyball-3d.nds) | melonDS |
+| Nintendo 64 | [Псевдо-3D](https://github.com/Katamaran21/jumpyball-decomp/releases/download/v1.3-ports/jumpyball-n64.z64) / [3D](https://github.com/Katamaran21/jumpyball-decomp/releases/download/v1.3-ports/jumpyball-3d-n64.z64) | Gopher64 |
+
+Ресурсы уже встроены во все ROM. Распаковывать ассеты рядом с ними не нужно.
+
 ## Что реализовано
 
 - Псевдо-3D трасса с построчной проекцией, пять тем оформления
@@ -158,14 +192,96 @@ sh tools/build_gba.sh
 (mGBA) или прошивается на картридж. По умолчанию тулчейн ищется в
 `/opt/devkitpro`; переопределяется через `DEVKITARM` / `DEVKITPRO`.
 
-Экран GBA - 240x160, а игра портретная 240x320, поэтому кадр рисуется в
-режиме Mode 3 (линейный BGR555-фреймбуфер) с уменьшением x0.5 по обеим осям в
-центр экрана; по бокам остаются чёрные поля. Время идёт от каскада Timer2/Timer3
-(16384 Гц). Управление: крестовина - движение, `A` - прыжок, `START` - меню.
+В игре трасса рисуется на весь экран 240×160 в Mode 3 без масштабирования.
+Меню рисуется в 120×160 и отображается по центру. Управление: крестовина —
+движение, `A` — прыжок и подтверждение, `START` — меню.
 
-Звук на этом этапе выключен: `jb_audio_gba.c` - честная заглушка
-(`Platform_AudioInit` возвращает 0, дальше `Audio_Init` сам не грузит сэмплы).
-Настоящий звук через DirectSound (DMA-FIFO по таймеру) - следующая веха.
+Музыка и звуковые эффекты воспроизводятся через DirectSound GBA.
+
+### Amazon Kindle 4
+
+Пошаговая монохромная версия для экспериментального браузера Kindle 4
+(2011, без сенсорного экрана). Все три оригинальные трассы и спрайт мяча
+встроены в один HTML-файл. Нужен JavaScript; WebAssembly, Canvas и звук не используются.
+
+```powershell
+py -3 tools/build_kindle.py
+py -3 -m http.server 8000 --directory dist/kindle
+```
+
+Сборка создаёт `dist/kindle/index.html`. На ПК его можно открыть как файл.
+На Kindle подключитесь к той же Wi-Fi-сети, откройте **Experimental Browser**
+и перейдите на `http://<локальный-IP-компьютера>:8000/` (адрес IPv4 можно
+узнать через `ipconfig`). Если мешает брандмауэр, разрешите Python доступ
+только для частной сети. Перенос HTML в библиотеку Kindle игру не запускает.
+
+Крестовиной выберите ссылку и нажмите центральную кнопку. «Вперёд» катит мяч
+до края, а следующий ход вперёд в разрыв возвращает к последнему чекпоинту.
+Для прыжка выберите «Прыжок», укажите полосу посадки ссылками «Влево»/«Вправо»
+и нажмите «Подтвердить». Проходимость трасс проверяется командой
+`node --test kindle/test.js` после сборки. На реальном Kindle версия не проверялась.
+
+### Nintendo DS
+
+Нужны BlocksDS (`blocksds-toolchain` в Wonderful Toolchain), Python 3 и POSIX-оболочка:
+
+```sh
+sh tools/build_nds.sh
+```
+
+Если SDK установлен не по умолчанию, задайте `WONDERFUL_TOOLCHAIN` и при
+необходимости `BLOCKSDS` (путь к `core`). Результат — `build-nds/jumpyball.nds`;
+все ресурсы, музыка и эффекты уже внутри ROM. Для проверки откройте его в melonDS.
+
+В игре весь кадр 240×320 масштабируется на оба экрана без обрезки: дальняя
+часть трассы сверху, ближняя часть и шар снизу. Два экрана по 256×192 дают
+единое поле 256×384. В melonDS выберите вертикальную раскладку без зазора.
+В меню нижний экран по-прежнему показывает подсказку по кнопкам.
+Крестовина — движение и навигация, `A` — прыжок и подтверждение, `START` — меню.
+Сенсорный экран не используется; переназначение кнопок действует до перезапуска.
+
+Для отдельной версии с аппаратным 3D используйте `JB_NDS_3D=1 sh tools/build_nds.sh`.
+Откройте `build-nds-3d/jumpyball-3d.nds` в melonDS: трасса с оригинальными
+текстурами и объёмным шаром отображается на верхнем экране, карта ближайших
+плиток — на нижнем. Обычная двухэкранная версия при этом не меняется.
+
+### Nintendo 64
+
+Нужны libdragon с MIPS-компилятором и утилитами SDK, Python 3 и POSIX-оболочка:
+
+```sh
+N64_INST=/opt/libdragon sh tools/build_n64.sh
+```
+
+Обе сборки работают в 320×240 с музыкой и эффектами внутри ROM:
+
+- `build-n64/jumpyball-n64.z64` — оригинальная псевдо-3D проекция в портретной области.
+- `build-n64/jumpyball-3d-n64.z64` — полноэкранная 3D-трасса с текстурами оригинала,
+  аппаратным Z-буфером и коррекцией перспективы на RDP.
+
+Для запуска подойдёт Gopher64. Крестовина или стик — движение, `A` — прыжок
+и подтверждение, `START` — меню.
+
+### Sega 32X
+
+Нужны MarsDev с компиляторами `m68k-elf` и `sh-elf` (с Newlib для SH-2),
+Python 3 и POSIX-оболочка. Укажите также путь к 2-КиБ BIOS главного SH-2
+(в исходниках ares это `mia/Firmware/Mega 32X/sh2.boot.mrom`). Сборка берёт
+из него только штатный загрузочный блок, который проверяет BIOS 32X:
+
+```sh
+MARSDEV=/opt/toolchains/mars MARS_MASTER_BIOS=/path/to/sh2.boot.mrom sh tools/build_32x.sh
+```
+
+Откройте `build-32x/jumpyball.32x` в ares как «Mega 32X» или в PicoDrive.
+Для запуска в ares отдельный файл BIOS не нужен. При автоматическом выборе
+региона ROM запускается как PAL (Europe), игровое поле — 320×240. В режиме
+NTSC игровое поле — 320×224. Меню сохраняет пропорции в обоих режимах.
+
+Крестовина — движение и навигация (`↑` — разгон), `A` — прыжок и
+подтверждение, `START` — назад. Оригинальная музыка и звуковые эффекты
+встроены в ROM и воспроизводятся через PWM. Сборка проверена в PicoDrive,
+на реальной консоли не проверялась.
 
 ### Сборки в CI
 
@@ -206,6 +322,71 @@ APK проверяется на наличие `libmain.so` / `libSDL2.so` дл�
 нарисована через `SDL_Renderer` в `jb_touch_sdl2.c`, а у КПК под управление
 есть свои аппаратные клавиши.
 
+## Сетевые гонки
+
+Публичная комната: `udp://lr-rep.tun.ply.gg:56192`. Если имя не разрешается,
+используйте `udp://147.185.221.217:56192` — это адрес той же комнаты.
+На Android выберите **Online** экранной крестовиной и кнопкой прыжка.
+На Linux SDL2 устанавливается пакетом `libsdl2-2.0-0` в Debian и Ubuntu.
+Комната доступна, пока запущены сервер и агент Playit.
+
+На компьютере также можно указать адрес вручную:
+
+```powershell
+.\jumpyball-windows-multiplayer.exe --connect=udp://lr-rep.tun.ply.gg:56192
+```
+
+```sh
+./jumpyball-multiplayer --connect=udp://lr-rep.tun.ply.gg:56192
+```
+
+Если появляется `The server did not respond`, проверьте, что запущен клиент
+версии 1.4.1 и используется **Online** или адрес с префиксом `udp://`.
+Клиент 1.4 поддерживает только TCP и не подключается к этому UDP-туннелю.
+
+В сетевой версии остались классический экран 240×320, оригинальные трассы
+и управление. Сервер выбирает трассу и запускает общий
+отсчёт, когда подключены хотя бы два игрока. В комнате до восьми участников;
+на трассе соперники видны как цветные шары и не сталкиваются. Подключившиеся
+после старта ждут следующий заезд. Клавиша меню (`Enter` по умолчанию)
+отключает от сервера. Пункт **Play** запускает одиночную игру.
+
+Сборка клиента из корня репозитория с Visual Studio Build Tools и Python 3:
+
+```powershell
+cmake -S . -B build-win32/multiplayer -G "Visual Studio 17 2022" -A x64 -DJUMPYBALL_BACKEND=win32 -DJUMPYBALL_EMBED_ASSETS=ON -DJUMPYBALL_MULTIPLAYER=ON
+cmake --build build-win32/multiplayer --config Release
+```
+
+Для Windows ARM64 используйте `-A ARM64` в отдельном каталоге сборки. На Linux
+с SDL2 и Python 3:
+
+```sh
+cmake -S . -B build/multiplayer -DCMAKE_BUILD_TYPE=Release -DJUMPYBALL_MULTIPLAYER=ON -DJUMPYBALL_EMBED_ASSETS=ON
+cmake --build build/multiplayer --parallel
+```
+
+Android APK собирается командой `sh tools/build_android_multiplayer.sh` с JDK 17,
+Android SDK (`platforms;android-35`, `build-tools;35.0.0`) и NDK `28.2.13676358`.
+
+Выделенный сервер есть в архиве Windows x64 и [отдельном архиве для Linux x64](https://github.com/Katamaran21/jumpyball-decomp/releases/download/v1.4.1-multiplayer/jumpyball-server-linux-x86_64.tar.gz).
+Сервер собирается на Windows и Linux с Rust 1.88+ без SDL2:
+
+```sh
+cargo build --manifest-path rust/Cargo.toml --locked --release --no-default-features --bin jumpyball-server
+```
+
+Для пробы на одном ПК запустите `.\jumpyball-server.exe --bind 127.0.0.1:28740 --level 1`
+и дважды выполните `.\jumpyball-windows-multiplayer.exe --connect=udp://127.0.0.1:28740`.
+Сервер принимает TCP и UDP на одном номере порта; `--level 1`, `--level 2`
+и `--level 3` задают карту для всех заездов.
+
+Для Playit направьте **UDP**-туннель на `127.0.0.1:28740`. В `--bind` указывается
+локальный интерфейс, а не внешний адрес Playit (иначе Windows сообщает ошибку
+`10049`). Для прямого подключения по TCP укажите адрес без `udp://`.
+Аккаунтов, шифрования и защиты от подмены результатов нет: режим
+рассчитан на дружеские гонки, а не на рейтинговые турниры.
+
 ## Чекпоинты
 
 Чекпоинты берутся из битмапов уровней: чисто красный пиксель (RGB 255,0,0) в
@@ -232,6 +413,7 @@ APK проверяется на наличие `libmain.so` / `libSDL2.so` дл�
 | `--screen=N` | стартовый экран меню |
 | `--index=N` | стартовая позиция в меню |
 | `--unlocked=N` | сколько уровней открыто |
+| `--connect=udp://ХОСТ:ПОРТ` | подключиться по UDP (сетевая сборка); без `udp://` используется TCP |
 | `N` (число) | масштаб окна |
 | путь | выгрузить кадр (RAW 16bpp) и выйти |
 

@@ -1,6 +1,13 @@
 build/
 build-cmake/
+build-gba/
+build-nds/
+build-nds-3d/
+build-32x/
+build-n64/
+rust/target/
 build-android/
+build-android-3d/
 build-win32/
 build-wince/
 dist/
@@ -12,4 +19,8 @@ dist/
 keys.cfg
 jb_embed_data.c
 jb_tables_rom.c
+jb_assets_rom_data.c
 __pycache__/
+/tmp/
+/rust.zip
+/jumpyball-gba-assetsrom.gba

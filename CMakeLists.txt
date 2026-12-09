@@ -11,6 +11,7 @@ option(JUMPYBALL_WARNINGS "Enable the full warning set" ON)
 option(JUMPYBALL_BUILD_TOOLS "Build tools/modtest" OFF)
 option(JUMPYBALL_COPY_ASSETS "Copy BITMAP/Sounds/Musics next to the binary" ON)
 option(JUMPYBALL_EMBED_ASSETS "Compile BITMAP/Sounds/Musics into the executable" OFF)
+option(JUMPYBALL_MULTIPLAYER "Build the client with multiplayer races" OFF)
 
 # sdl2 is the portable backend (jb_platform_sdl2.c).  win32 is the native
 # Win32 / Windows CE one (jb_platform_win32.c): GDI for the screen, waveOut
@@ -95,6 +96,21 @@ if(JUMPYBALL_EMBED_ASSETS)
 endif()
 
 add_executable(jumpyball WIN32 ${JUMPYBALL_SOURCES})
+
+if(JUMPYBALL_MULTIPLAYER)
+    if(WINCE OR (NOT WIN32 AND NOT CMAKE_SYSTEM_NAME STREQUAL "Linux"))
+        message(FATAL_ERROR "Use the Windows or Linux CMake target, or tools/android_prepare.sh for Android multiplayer.")
+    endif()
+    target_sources(jumpyball PRIVATE multiplayer/jb_net.c multiplayer/jb_net_view.c)
+    target_include_directories(jumpyball PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+    target_compile_definitions(jumpyball PRIVATE JB_MULTIPLAYER)
+    if(WIN32)
+        target_link_libraries(jumpyball PRIVATE ws2_32)
+        set_target_properties(jumpyball PROPERTIES OUTPUT_NAME jumpyball-windows-multiplayer)
+    else()
+        set_target_properties(jumpyball PROPERTIES OUTPUT_NAME jumpyball-multiplayer)
+    endif()
+endif()
 
 if(JUMPYBALL_EMBED_ASSETS)
     target_compile_definitions(jumpyball PRIVATE JB_EMBED)
