@@ -13,9 +13,9 @@
 #include "jb_track.h"
 #include "jb_trackrow.h"
 
-#if !defined(JB_BACKEND_WIN32) && !defined(JB_BACKEND_GBA)
-/* SDL2 renames main to SDL_main on Windows and Android.  The native Win32 and
-   GBA backends link no SDL at all and need no shim. */
+#if !defined(JB_BACKEND_WIN32) && !defined(JB_BACKEND_GBA) && \
+    !defined(JB_BACKEND_NDS) && !defined(JB_BACKEND_32X)
+/* SDL2 renames main to SDL_main on Windows and Android. */
 #include <SDL_main.h>
 #endif
 #ifdef __EMSCRIPTEN__
@@ -33,7 +33,14 @@
    layout with g_viewBottom cropped to the 160-line GBA panel is an exact
    viewport crop - full 240 width, native tile_size, present 1:1 (no /2
    overdraw), only the far distance clipped off the top. */
-#ifdef JB_BACKEND_GBA
+#if defined(JB_BACKEND_32X)
+#define JB_GAME_VIEW_W        JB_32X_VIEW_WIDTH
+#define JB_GAME_VIEW_H        Platform_DisplayHeight()
+#define JB_GAME_VIEW_CENTER_X (JB_GAME_VIEW_W / 2)
+#define JB_GAME_TILE_SIZE     JB_TILE_SIZE
+#define JB_GAME_LAYOUT_MODE   JB_LAYOUT_240x320
+#define JB_GAME_PRESENT_SCALE 1
+#elif defined(JB_BACKEND_GBA)
 #define JB_GAME_VIEW_W        JB_VIEW_W
 #define JB_GAME_VIEW_H        160
 #define JB_GAME_VIEW_CENTER_X JB_VIEW_CENTER_X
@@ -46,7 +53,7 @@
 #define JB_GAME_VIEW_CENTER_X JB_VIEW_CENTER_X
 #define JB_GAME_TILE_SIZE     JB_TILE_SIZE
 #define JB_GAME_LAYOUT_MODE   JB_LAYOUT_240x320
-#define JB_GAME_PRESENT_SCALE 2
+#define JB_GAME_PRESENT_SCALE 1
 #endif
 
 /* The GBA JB_MENU_HALF build composites the menu at 120x160 - the 240x320
@@ -96,9 +103,9 @@ static int jb_mode = JB_MODE_MENU;
 static void Timer_DrawHud(const jb_surface *dst, int cam_row, int r, int g, int b)
 {
     Text_DrawNumber(dst, 5, 5, cam_row, 0, 3, r, g, b);
-    Text_DrawNumber(dst, JB_VIEW_W - 0x39, 5, jb_stg.time_min, 2, 2, r, g, b);
-    Text_DrawCentered(dst, JB_VIEW_W - 0x34, 5, ":", 1, r, g, b);
-    Text_DrawNumber(dst, JB_VIEW_W - 0x2f, 5, jb_stg.time_sec, 0, 2, r, g, b);
+    Text_DrawNumber(dst, JB_GAME_VIEW_W - 0x39, 5, jb_stg.time_min, 2, 2, r, g, b);
+    Text_DrawCentered(dst, JB_GAME_VIEW_W - 0x34, 5, ":", 1, r, g, b);
+    Text_DrawNumber(dst, JB_GAME_VIEW_W - 0x2f, 5, jb_stg.time_sec, 0, 2, r, g, b);
 }
 
 /* JumpyBall.exe Track_DrawFrame 0x0001dd54 at 0x0001e858 selects the row
@@ -250,6 +257,14 @@ static void Frame(void)
            LAB_00020940 Game_DrawFrame, skipping input, physics and the
            camera while g_timeSec 0x00064a44 is negative. */
         if (!Stage_Frozen(&jb_stg)) {
+#ifdef JB_BACKEND_32X
+            float step = 1.0f / 50.0f;
+
+            while (dt > step) {
+                Player_Step(&jb_pl, step);
+                dt -= step;
+            }
+#endif
             Player_Step(&jb_pl, dt);
             if (jb_pl.landed) {
                 jb_pl.landed = 0;
@@ -274,6 +289,15 @@ static void Frame(void)
         }
     }
 
+#if defined(JB_BACKEND_GBA) || defined(JB_BACKEND_NDS) || defined(JB_BACKEND_32X)
+    if (jb_kc.active || jb_mode == JB_MODE_MENU)
+        Platform_SetPresentView(JB_MENU_VIEW_W, JB_MENU_VIEW_H,
+                                JB_MENU_PRESENT_SCALE);
+    else
+        Platform_SetPresentView(JB_GAME_VIEW_W, jb_ctx.view_bottom,
+                                JB_GAME_PRESENT_SCALE);
+#endif
+
     if (jb_kc.active) {
         KeyConfig_DrawFrame(&jb_kc);
     } else if (jb_mode == JB_MODE_MENU) {
@@ -288,7 +312,7 @@ static void Frame(void)
         /* JumpyBall.exe Level_Begin 0x0001376c fills g_backdrop 0x00061b28
            with Blit_NoKey 0x00023a3c of g_viewW x g_viewH from the theme
            bitmap LoadBitmapW picked for g_theme 0x00064944. */
-        Blit_NoKey(jb_back, 0, 0, JB_GAME_VIEW_W, JB_GAME_VIEW_H,
+        Blit_NoKey(jb_back, 0, 0, JB_GAME_VIEW_W, jb_ctx.view_bottom,
                    (jb_stg.backdrop_res == JB_RES_BACKDROP_DESERT)
                        ? &jb_a.backdrop_desert : &jb_a.backdrop_ice, 0, 0);
 
@@ -302,15 +326,6 @@ static void Frame(void)
             Timer_DrawHud(jb_back, jb_pl.cam_row, jb_ball_st.hud_r,
                           jb_ball_st.hud_g, jb_ball_st.hud_b);
     }
-
-#ifdef JB_BACKEND_GBA
-    if (jb_kc.active || jb_mode == JB_MODE_MENU)
-        Platform_SetPresentView(JB_MENU_VIEW_W, JB_MENU_VIEW_H,
-                                JB_MENU_PRESENT_SCALE);
-    else
-        Platform_SetPresentView(JB_GAME_VIEW_W, JB_GAME_VIEW_H,
-                                JB_GAME_PRESENT_SCALE);
-#endif
 
     Platform_Present();
 
@@ -448,7 +463,7 @@ int main(int argc, char **argv)
     jb_st.map_cols      = JB_MAP_COLS;
     jb_st.view_center_x = JB_GAME_VIEW_CENTER_X;
     jb_st.tile_size     = JB_GAME_TILE_SIZE;
-    jb_st.view_bottom   = JB_GAME_VIEW_H;
+    jb_st.view_bottom   = jb_ctx.view_bottom;
     jb_st.ball_prev_x   = 0.0f;
 
     /* JumpyBall.exe .data g_autoJump 0x00026430 1, g_mapCols 0x0002628c 0x10,
@@ -472,7 +487,7 @@ int main(int argc, char **argv)
     jb_ball_st.hud_g           = 0;
     jb_ball_st.hud_b           = 0;
     jb_ball_st.layout_mode     = JB_GAME_LAYOUT_MODE;
-    jb_ball_st.view_bottom     = JB_GAME_VIEW_H;
+    jb_ball_st.view_bottom     = jb_ctx.view_bottom;
     jb_ball_st.view_center_x   = JB_GAME_VIEW_CENTER_X;
 
     jb_m.screen        = back;

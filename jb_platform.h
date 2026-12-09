@@ -31,11 +31,14 @@ jb_surface *Platform_BackBuffer(void);
 
 void Platform_Present(void);
 
-#ifdef JB_BACKEND_GBA
-/* Selects the sub-rectangle of the back buffer the GBA present samples this
-   frame: the 240x320 buffer is shared, the menu shows all of it while the game
-   shows its JumpyBall.exe Game_Init 0x000113bc 176x220 layout, letterboxed. */
+#if defined(JB_BACKEND_GBA) || defined(JB_BACKEND_NDS) || defined(JB_BACKEND_32X)
+/* Selects the top-left sub-rectangle of the back buffer displayed this frame. */
 void Platform_SetPresentView(int w, int h, int scale);
+#endif
+
+#ifdef JB_BACKEND_32X
+#define JB_32X_VIEW_WIDTH 320
+int Platform_DisplayHeight(void);
 #endif
 
 /* Returns 0 once the window has been closed. */

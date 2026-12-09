@@ -6,7 +6,7 @@ jb_embed_table[] mapping the logical forward-slash path ("BITMAP/261.bmp") to
 that array.  jb_embed.c looks paths up in it, so a JB_EMBED build carries every
 asset inside the executable and needs no BITMAP/Sounds/Musics folder beside it.
 
-Usage: gen_embed.py [--root DIR] [--out FILE]
+Usage: gen_embed.py [--root DIR] [--out FILE] [--audio-only]
 Defaults: root = repo root (parent of tools/), out = <root>/jb_embed_data.c
 """
 import argparse
@@ -18,9 +18,11 @@ DIRS = (("BITMAP", (".bmp",)),
         ("Musics", (".tkm",)))
 
 
-def collect(root):
+def collect(root, audio_only=False):
     items = []
     for sub, exts in DIRS:
+        if audio_only and sub == "BITMAP":
+            continue
         d = os.path.join(root, sub)
         if not os.path.isdir(d):
             continue
@@ -46,12 +48,13 @@ def main():
     default_root = os.path.dirname(here)
     ap.add_argument("--root", default=default_root)
     ap.add_argument("--out", default=None)
+    ap.add_argument("--audio-only", action="store_true")
     args = ap.parse_args()
 
     root = args.root
     out_path = args.out or os.path.join(root, "jb_embed_data.c")
 
-    items = collect(root)
+    items = collect(root, args.audio_only)
     if not items:
         sys.stderr.write("gen_embed: no assets found under %s\n" % root)
         return 1

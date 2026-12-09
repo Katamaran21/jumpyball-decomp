@@ -23,6 +23,11 @@ static void DrawTiledRow(const jb_trackrow_ctx *ctx, const jb_track_row *row,
     int   y_end    = row->y_near;
     int   blend    = 0;
     int   y;
+#ifdef JB_BACKEND_32X
+    const int map_cols = JB_MAP_COLS;
+#else
+    const int map_cols = ctx->map_cols;
+#endif
 
     /* JumpyBall.exe TrackRow_DrawIce 0x00016f9c / TrackRow_DrawDesert 0x00015c84
        "addeq r3,r9,#0x12c", then "movgt r2,#0x5" at 0x00016fb0 / 0x00015c98. */
@@ -39,13 +44,14 @@ static void DrawTiledRow(const jb_trackrow_ctx *ctx, const jb_track_row *row,
             int step = jb_tex_vstep[(height + 2) * JB_TEX_VSTEP_STRIDE
                                     + (y - row->y_far)];
             int vlin = blend + (y - row->y_far);
-            int c, acc;
+            int c, acc, x0, x1;
+            int left = (int)x_left;
 
             if (row->row < JB_KEYED_ROW_FIRST) {
                 int sy = anim ? 100 - step : step;
 
                 Blit_NoKey(ctx->screen, 0, ty, ctx->view_w, 1, tex_h, 0, sy);
-                Blit_NoKey(ctx->screen, 0, ty, (int)x_left, 1, tex_h,
+                Blit_NoKey(ctx->screen, 0, ty, left, 1, tex_h,
                            (int)(400.0f - x_left), sy);
                 Blit_NoKey(ctx->screen, (int)x_right, ty,
                            (int)((float)ctx->view_w - x_right + 1.0f), 1,
@@ -53,7 +59,7 @@ static void DrawTiledRow(const jb_trackrow_ctx *ctx, const jb_track_row *row,
             } else {
                 int sy = anim ? 100 - vlin : vlin;
 
-                Blit_Keyed(ctx->screen, 0, ty, (int)x_left, 1, tex_h, blend,
+                Blit_Keyed(ctx->screen, 0, ty, left, 1, tex_h, blend,
                            JB_NO_KEY, (int)(400.0f - x_left), sy);
                 Blit_Keyed(ctx->screen, (int)x_right, ty,
                            (int)((float)ctx->view_w - x_right + 1.0f), 1,
@@ -63,25 +69,29 @@ static void DrawTiledRow(const jb_trackrow_ctx *ctx, const jb_track_row *row,
             /* JumpyBall.exe TrackRow_DrawIce 0x00017634 / TrackRow_DrawDesert
                0x0001631c: __rt_sdiv(g_mapCols, k) and
                __rt_sdiv(g_mapCols, k + width) with k stepped by width. */
-            for (c = 0, acc = 0; c < ctx->map_cols; c++, acc += width) {
-                int x0 = acc / ctx->map_cols;
-                int x1 = (acc + width) / ctx->map_cols;
+            for (c = 0, acc = 0, x0 = 0; c < map_cols; c++, x0 = x1) {
+                acc += width;
+                x1 = acc / map_cols;
+                if (width >= 0 && left + x0 > ctx->view_w)
+                    break;
+                if (left + x1 < 0)
+                    continue;
 
                 if (row->tiles[c] == 0) {
                     int sy = (anim ? 100 : 0) + step;
 
                     if (row->row < JB_KEYED_ROW_FIRST)
-                        Blit_TileH(ctx->screen, x0 + (int)x_left, ty,
+                        Blit_TileH(ctx->screen, x0 + left, ty,
                                    (x1 - x0) + 1, sy, tex_v, JB_NO_KEY);
                     else
-                        Blit_TileH_Ofs(ctx->screen, x0 + (int)x_left, ty,
+                        Blit_TileH_Ofs(ctx->screen, x0 + left, ty,
                                        (x1 - x0) + 1, sy, tex_v, JB_NO_KEY,
                                        blend);
                 } else if (row->row < JB_KEYED_ROW_FIRST) {
-                    Blit_TileH(ctx->screen, x0 + (int)x_left - 1, ty,
+                    Blit_TileH(ctx->screen, x0 + left - 1, ty,
                                (x1 - x0) + 2, step, tex_tile, JB_NO_KEY);
                 } else {
-                    Blit_TileH_Ofs(ctx->screen, x0 + (int)x_left, ty,
+                    Blit_TileH_Ofs(ctx->screen, x0 + left, ty,
                                    (x1 - x0) + 1, step, tex_tile, JB_NO_KEY,
                                    blend);
                 }

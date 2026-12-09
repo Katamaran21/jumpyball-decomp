@@ -12,6 +12,8 @@
 #ifdef JB_BACKEND_GBA
 #define JB_IWRAM_CODE \
     __attribute__((section(".iwram"), long_call, target("arm")))
+#elif defined(JB_BACKEND_32X)
+#define JB_IWRAM_CODE __attribute__((section(".ramtext")))
 #else
 #define JB_IWRAM_CODE
 #endif
@@ -59,9 +61,15 @@ JB_IWRAM_CODE uint16_t Color_Blend(const jb_surface *dst, uint16_t src, uint16_t
     dr = (dstpix >> 8) & 0xf8;
     db = (dstpix & 0x1f) << 3;
     inv = 100 - blend;
+#ifdef JB_BACKEND_32X
+    r = (int)(((unsigned)(inv * sr + dr * blend) * 5243u) >> 19);
+    b = (int)(((unsigned)(inv * sb + db * blend) * 5243u) >> 19);
+    g = (int)(((unsigned)(inv * sg + dg * blend) * 5243u) >> 19);
+#else
     r = (inv * sr + dr * blend) / 100;
     b = (inv * sb + db * blend) / 100;
     g = (inv * sg + dg * blend) / 100;
+#endif
     out = ((0xfff8 & (unsigned)g) | (unsigned)((r >> 3) << 8)) << 3;
     return (uint16_t)((out | (unsigned)(b >> 3)) & 0xffff);
 }
@@ -81,11 +89,24 @@ JB_IWRAM_CODE uint16_t Color_MaskTint(const jb_surface *dst, uint16_t src, uint1
     dr = (dstpix >> 8) & 0xf8;
     cov = (src & 0x1f) << 3;
     inv = 0xff - cov;
+#ifdef JB_BACKEND_32X
+    if (cov == 0)
+        return dstpix & 0xffdfu;
+    orr = inv * dr + cov * r + 1;
+    obb = inv * db + cov * b + 1;
+    ogg = inv * dg + cov * g + 1;
+    orr += (int)((unsigned)orr >> 8);
+    obb += (int)((unsigned)obb >> 8);
+    ogg += (int)((unsigned)ogg >> 8);
+    out = ((unsigned)orr & 0xf800u) | (((unsigned)ogg >> 5) & 0x07c0u);
+    return (uint16_t)(out | ((unsigned)obb >> 11));
+#else
     orr = (inv * dr + cov * r) / 0xff;
     obb = (inv * db + cov * b) / 0xff;
     ogg = (inv * dg + cov * g) / 0xff;
     out = ((0xfff8 & (unsigned)ogg) | (unsigned)((orr >> 3) << 8)) << 3;
     return (uint16_t)((out | (unsigned)(obb >> 3)) & 0xffff);
+#endif
 }
 
 /* JumpyBall.exe Blit_Core 0x00021a98. */
@@ -126,6 +147,10 @@ JB_IWRAM_CODE int Blit_Core(const jb_surface *dst, int x, int y, int w, int h,
     /* Contiguous unkeyed rows reduce to a memcpy, which devkitARM turns into
        word LDM/STM instead of the per-halfword loop; identical output. */
     if (key == JB_NO_KEY && dst->x_pitch == 1) {
+        if (cw > 0 && h > 0 && cw == src->w && cw == dst->y_pitch) {
+            memcpy(drow, srow, (size_t)cw * (size_t)h * sizeof(uint16_t));
+            return 1;
+        }
         for (; h > 0; h--) {
             if (cw > 0)
                 memcpy(drow, srow, (size_t)cw * sizeof(uint16_t));

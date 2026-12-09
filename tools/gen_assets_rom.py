@@ -102,6 +102,12 @@ def downscale_nearest(w, h, px, s):
     return nw, nh, out
 
 
+def widen_backdrop(w, h, px, out_w, out_h):
+    columns = [x * w // out_w for x in range(out_w)]
+    return [px[min(y, h - 1) * w + column]
+            for y in range(out_h) for column in columns]
+
+
 def halve_small_font(w, h, px, s):
     # jb_text.c ScanMarkerPairs 0x00011a30 reads row 0 of BITMAP/254 for the
     # 0xff00ff marker (packed 0xf81f) and takes each marker pair as one glyph
@@ -161,7 +167,10 @@ def main():
     # GBA native-120x160 menu; BITMAP/254 (the small font) gets marker-aware
     # reconstruction, the rest a point-sampled halving.
     ap.add_argument('--half', default='')
+    ap.add_argument('--backdrop-size', type=int, nargs=2, metavar=('WIDTH', 'HEIGHT'))
     args = ap.parse_args()
+    if args.backdrop_size and min(args.backdrop_size) <= 0:
+        ap.error('--backdrop-size needs positive dimensions')
 
     half_set = set(n for n in args.half.split(',') if n)
 
@@ -189,12 +198,15 @@ def main():
             sys.stderr.write('gen_assets_rom: cannot decode %s\n' % name)
             return 1
         w, h, px = dec
+        base = os.path.splitext(name)[0]
+        if args.backdrop_size and base in ('316', '321'):
+            px = widen_backdrop(w, h, px, *args.backdrop_size)
+            w, h = args.backdrop_size
         sym = 'jb_ar_%d' % idx
         emit_array(out, sym, px)
         syms.append(('BITMAP/' + name, sym, w, h))
         total += w * h * 2
 
-        base = os.path.splitext(name)[0]
         if base in half_set:
             if base == '254':
                 hw, hh, hpx = halve_small_font(w, h, px, 2)

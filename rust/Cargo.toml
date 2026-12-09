@@ -1,0 +1,26 @@
+[workspace]
+members = ["remake"]
+default-members = ["."]
+resolver = "3"
+
+[package]
+name = "jumpyball-rust"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.88"
+
+[[bin]]
+name = "jumpyball-rust"
+path = "src/main.rs"
+required-features = ["classic"]
+
+[features]
+default = ["classic"]
+classic = ["audio", "classic-art"]
+classic-art = []
+audio = ["dep:sdl2", "dep:xmrs", "dep:xmrsplayer"]
+
+[dependencies]
+sdl2 = { version = "0.38", features = ["bundled", "static-link"], optional = true }
+xmrs = { version = "0.15", default-features = false, optional = true }
+xmrsplayer = { version = "0.15", default-features = false, features = ["std", "import_mod"], optional = true }

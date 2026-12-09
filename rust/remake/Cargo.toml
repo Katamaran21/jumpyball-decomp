@@ -1,0 +1,15 @@
+[package]
+name = "jumpyball-3d"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.88"
+
+[[bin]]
+name = "jumpyball-3d"
+path = "src/main.rs"
+
+[dependencies]
+glam = "0.30"
+glow = "0.16"
+jumpyball-rust = { path = "..", default-features = false, features = ["audio", "classic-art"] }
+sdl2 = { version = "0.38", features = ["bundled", "static-link"] }

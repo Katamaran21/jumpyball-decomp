@@ -15,14 +15,18 @@
 static const char *KeysPath(void)
 {
     static char path[512];
+    const char *pref = Platform_PrefPath();
 
-    snprintf(path, sizeof path, "%s%s", Platform_PrefPath(), JB_KEYS_FILE);
+    if (!pref)
+        return NULL;
+    snprintf(path, sizeof path, "%s%s", pref, JB_KEYS_FILE);
     return path;
 }
 
 static void Save(void)
 {
-    FILE *f = fopen(KeysPath(), "w");
+    const char *path = KeysPath();
+    FILE *f = path ? fopen(path, "w") : NULL;
     int   i;
 
     if (f == NULL)
@@ -34,7 +38,8 @@ static void Save(void)
 
 void KeyConfig_Load(void)
 {
-    FILE *f = fopen(KeysPath(), "r");
+    const char *path = KeysPath();
+    FILE *f = path ? fopen(path, "r") : NULL;
     int   code[JB_KEY_COUNT];
     int   i;
 

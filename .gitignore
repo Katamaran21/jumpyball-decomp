@@ -1,5 +1,8 @@
 build/
 build-cmake/
+build-nds/
+build-32x/
+rust/target/
 build-android/
 build-win32/
 build-wince/
